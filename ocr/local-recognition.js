@@ -3,6 +3,12 @@
   'use strict';
   const $ = id => document.getElementById(id);
   let workerPromise = null;
+  let recognitionChain = Promise.resolve();
+  function readImage(worker, data) {
+    const job = recognitionChain.then(() => worker.recognize(data));
+    recognitionChain = job.catch(() => {});
+    return job;
+  }
   const ignored = /zutaten|nährwert|naehrwert|fett|kohlenhydrat|zucker|protein|eiweiß|salz|sodium|kcal|kj|energie|hersteller|anschrift|lagerung|portion|je 100|pro 100|www\.|gmbh|ingredient|nutri|warning|recycling/i;
   const uiLine = /produktfotos|aus galerie|galerie wählen|foto aufnehmen|artikelname|vacha offline|netz verfügbar|abgleich|etikett kopieren|lokal speichern|produktdaten|barcode \/ interne nummer|produktfoto|gemini erkennen|preis|pfand|inhalt|einheit|barcode|mhd|datum/i;
 
@@ -125,7 +131,7 @@
     const t0 = performance.now();
     for (let i = 0; i < photos.length; i++) {
       report(statusId, 'Lokal: lese Foto ' + (i + 1) + ' von ' + photos.length + ' …');
-      const result = await worker.recognize(photos[i].data);
+      const result = await readImage(worker, photos[i].data);
       photos[i].ocrText = result.data.text || '';
       text += '\n' + (result.data.text || '');
       if (photos[i].role === 'date') text += '\nMHD ';
@@ -180,7 +186,7 @@
         let text = '';
         for (let pi = 0; pi < photos.length; pi++) {
           report('bulkLocalOcrStatus', 'Lokal: Gruppe ' + (gi + 1) + ' von ' + groups.length + ', Foto ' + (pi + 1) + ' von ' + photos.length + ' …');
-          const result = await worker.recognize(photos[pi].data);
+          const result = await readImage(worker, photos[pi].data);
           photos[pi].ocrText = result.data.text || '';
           text += '\n' + (result.data.text || '');
           if (photos[pi].role === 'date') text += '\nMHD ';
@@ -203,15 +209,20 @@
   window.vachaReadMhdPhoto = async function(data) {
     const worker = await getWorker('mhdPhotoStatus');
     report('mhdPhotoStatus', 'Lokal: Datumsstempel wird gelesen …');
-    const result = await worker.recognize(data);
+    const result = await readImage(worker, data);
     const raw = result.data.text || '';
     return {dates:parseText(raw, [{role:'date'}]).dates,raw};
+  };
+  window.vachaReadSavedPhotoText = async function(data) {
+    const worker = await getWorker(null);
+    const result = await readImage(worker, data);
+    return result.data.text || '';
   };
   window.vachaReadProductText = async function(photos) {
     const worker = await getWorker('localOcrStatus');
     const results=[];
     for(const photo of photos){
-      const result=await worker.recognize(photo.data);
+      const result=await readImage(worker, photo.data);
       results.push(result.data.text||'');
     }
     return results;
