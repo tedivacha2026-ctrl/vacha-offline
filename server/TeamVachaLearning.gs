@@ -157,3 +157,18 @@ function tvLearnArchiveGet_(id,key){
   const files=folder.getFilesByName(key+'.json');if(!files.hasNext())throw Error('Foto fehlt');
   return JSON.parse(files.next().getBlob().getDataAsString());
 }
+
+// Einmalig im autorisierten Apps-Script-Editor ausführen. Legt ausschließlich einen privaten Ordner an.
+function tvLearnSetupPrivateFolder(){
+  const props=PropertiesService.getScriptProperties();
+  let id=props.getProperty('TV_LEARNING_FOLDER_ID');
+  if(id){
+    const existing=DriveApp.getFolderById(id);
+    if(existing.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Eingetragener Lernordner ist nicht privat');
+    return {ready:true,name:existing.getName(),reused:true};
+  }
+  const folder=DriveApp.createFolder('Team Vacha – KI-Lernspeicher und Fotoarchiv');
+  if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Der neue Lernordner ist nicht privat');
+  props.setProperty('TV_LEARNING_FOLDER_ID',folder.getId());
+  return {ready:true,name:folder.getName(),reused:false};
+}
