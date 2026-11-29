@@ -212,6 +212,7 @@ function renderMhdPrint(){
  stages.sort((x,y)=>x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const host=$('mhdPrintRows');host.replaceChildren();
  $('mhdPrintDate').textContent='Erstellt am '+new Intl.DateTimeFormat('de-DE').format(new Date())+' · '+stages.length+' Reduzierungstermine';
+ renderMhdReceipt(stages);
  if(!stages.length){host.append(el('small','Keine offenen Reduzierungstermine.'));return}
  const groups=new Map();for(const x of stages){const k=x.due.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  for(const [k,items] of groups){
@@ -221,7 +222,6 @@ function renderMhdPrint(){
   for(const {a,r,stage,due,price} of items){const tr=el('tr');tr.append(el('td',a.name||''),el('td',stage),el('td',fmt(due)+(days(due)<0?' · überfällig':'')),el('td',price),el('td',fmt(r.date)));tbody.append(tr)}
   table.append(thead,tbody);section.append(h,table);host.append(section)
  }
- renderMhdReceipt(stages);
 }
 function renderMhdReceipt(stages){
  const host=$('mhdReceiptRows');if(!host)return;host.replaceChildren();
