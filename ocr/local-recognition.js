@@ -124,6 +124,7 @@
     for (let i = 0; i < photos.length; i++) {
       report(statusId, 'Lokal: lese Foto ' + (i + 1) + ' von ' + photos.length + ' …');
       const result = await worker.recognize(photos[i].data);
+      photos[i].ocrText = result.data.text || '';
       text += '\n' + (result.data.text || '');
       if (photos[i].role === 'date') text += '\nMHD ';
     }
@@ -178,6 +179,7 @@
         for (let pi = 0; pi < photos.length; pi++) {
           report('bulkLocalOcrStatus', 'Lokal: Gruppe ' + (gi + 1) + ' von ' + groups.length + ', Foto ' + (pi + 1) + ' von ' + photos.length + ' …');
           const result = await worker.recognize(photos[pi].data);
+          photos[pi].ocrText = result.data.text || '';
           text += '\n' + (result.data.text || '');
           if (photos[pi].role === 'date') text += '\nMHD ';
           if (!d.barcode && window.vachaBarcodeFromPhoto) { try { d.barcode = await window.vachaBarcodeFromPhoto(photos[pi].data) || ''; } catch (_) {} }
