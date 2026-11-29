@@ -39,6 +39,8 @@
 
   function parseDate(raw) {
     let d, m, y;
+    const monthOnly=raw.match(/^(\d{1,2})[.\/-](20\d{2})$/);
+    if(monthOnly){m=+monthOnly[1];y=+monthOnly[2];if(m<1||m>12)return '';return String(m).padStart(2,'0')+'/'+y;}
     if (/^\d{6}$/.test(raw)) {
       d = +raw.slice(0, 2); m = +raw.slice(2, 4); y = +raw.slice(4, 6); y += y < 70 ? 2000 : 1900;
     } else {
@@ -87,7 +89,7 @@
     weights.sort((a, b) => b.score - a.score);
 
     const dates = [];
-    const datePattern = /(?<!\d)(\d{1,2}[.\/-]\d{1,2}[.\/-](?:20\d{2}|\d{2})|\d{6})(?!\d)/g;
+    const datePattern = /(?<![\d./-])(\d{1,2}[.\/-]\d{1,2}[.\/-](?:20\d{2}|\d{2})|\d{1,2}[.\/-]20\d{2}|\d{6})(?![\d./-])/g;
     const dateMarker = /mhd|mindestens haltbar|best before|bb[de]|exp(?:iry)?|zu verbrauchen bis/i;
     const hasDedicatedDatePhoto = photos.some(photo => photo.role === 'date');
     for (let i = 0; i < lines.length; i++) {
