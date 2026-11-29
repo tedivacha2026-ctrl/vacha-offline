@@ -5,7 +5,7 @@
 <script src="./mhd-reminders.js"></script>
 <script>
 'use strict';
-const $=id=>document.getElementById(id), uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]&15;return (c==='x'?r:(r&3)|8).toString(16)}), empty=()=>({config:{},articles:[],rows:[],queue:[],photos:{},ownAiExamples:[],mhdLearningExamples:[],idCorrections:{},fristen:{first:30,second:14},at:''});let db, S=empty(), syncing=false, editing=null, adminToken='', photoDraft='', photoGalleryDraft=[], bulkPhotos=[], bulkData={}, ready=false, lastCatalogQuery='', sharedArchiveCache=new Map(), sharedLearningState='Nicht verbunden';
+const $=id=>document.getElementById(id), uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]&15;return (c==='x'?r:(r&3)|8).toString(16)}), empty=()=>({config:{},articles:[],rows:[],queue:[],photos:{},ownAiExamples:[],mhdLearningExamples:[],productTextModel:null,idCorrections:{},fristen:{first:30,second:14},at:''});let db, S=empty(), syncing=false, editing=null, adminToken='', photoDraft='', photoGalleryDraft=[], bulkPhotos=[], bulkData={}, ready=false, lastCatalogQuery='', sharedArchiveCache=new Map(), sharedLearningState='Nicht verbunden';
 function dbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open('vacha-offline-1',1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}function read(){return new Promise((res,rej)=>{const r=db.transaction('state').objectStore('state').get('main');r.onsuccess=()=>res(r.result||empty());r.onerror=()=>rej(r.error)})}function persist(next){return new Promise((res,rej)=>{const t=db.transaction('state','readwrite');t.objectStore('state').put(next,'main');t.oncomplete=()=>{S=next;res()};t.onerror=t.onabort=()=>rej(t.error||Error('Speichern fehlgeschlagen'))})}const clone=x=>JSON.parse(JSON.stringify(x));let chain=Promise.resolve();function update(fn){const job=chain.then(async()=>{const n=clone(S);await fn(n);await persist(n);render()});chain=job.catch(()=>{});return job}function msg(t,bad=false){$('message').textContent=t;$('message').className=bad?'warn':'green'}function err(e){msg(e.message||String(e),true)}function act(fn){return (...a)=>Promise.resolve().then(()=>fn(...a)).catch(err)}
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}function btn(t,fn,cls='secondary'){const b=el('button',t,cls);b.onclick=act(fn);return b}const norm=x=>String(x??'').toLowerCase().trim(), articleCode=x=>{const s=String(x??'').trim(),i=s.indexOf('1000');return /^\d{15,40}$/.test(s)&&i>=6&&i<=14?s.slice(0,i):s}, number=v=>{if(v==='')return '';const n=Number(String(v).replace(',','.'));if(!Number.isFinite(n)||n<0)throw Error('Zahl prüfen');return n}, money=v=>v===''||v==null?'–':Number(v).toFixed(2).replace('.',',')+' €';function date(v){let m,d,y,mo;v=v.trim().replace(/,/g,'.');if(m=v.match(/^(\d{1,2})[./-](\d{4})$/)){mo=+m[1];y=+m[2];if(mo<1||mo>12||y<1900||y>2199)throw Error('Ungültiges MHD: '+v);d=new Date(Date.UTC(y,mo,0)).getUTCDate()}else if(m=v.match(/^(\d{2})(\d{2})(\d{2})$/)){d=+m[1];mo=+m[2];y=2000+ +m[3]}else if(m=v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/)){d=+m[1];mo=+m[2];y=+m[3]+(m[3].length===2?2000:0)}else if(m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/)){y=+m[1];mo=+m[2];d=+m[3]}else throw Error('MHD prüfen: '+v);const z=new Date(Date.UTC(y,mo-1,d));if(y<1900||y>2199||z.getUTCDate()!==d||z.getUTCMonth()!==mo-1||z.getUTCFullYear()!==y)throw Error('Ungültiges MHD: '+v);return z.toISOString().slice(0,10)}const fmt=d=>d.split('-').reverse().join('.');function days(d){const n=new Date(), t=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((Date.parse(d+'T00:00:00Z')-t)/86400000)}function pending(id){return S.queue.some(o=>o.localId===id||o.data.id===id||o.data.oldId===id||o.data.newId===id)}
 function view(){const arts=new Map(S.articles.map(a=>[a.id,{...a}])), rows=new Map(S.rows.map(r=>[r.id+'|'+r.date,{...r}]));for(const o of S.queue){const d=o.data,id=o.localId||d.id;if(o.type==='article'){const a=arts.get(id)||{};arts.set(id,{...a,...d,price:d.price===''?(a.price??''):d.price,deposit:d.deposit===''?(a.deposit??''):d.deposit,id,local:true});for(const dt of d.mhds||[])if(!rows.has(id+'|'+dt))rows.set(id+'|'+dt,{id,date:dt,status:'offen',active:true,version:0,local:true})}if(o.type==='status'){const r=rows.get(id+'|'+d.date);if(r){r.local=true;if(d.status!=='kontrolliert'&&d.status!=='undo')r.status=d.status;if(['verkauft','entfernt'].includes(d.status))r.active=false;if(d.status==='redu1')r.currentPrice=d.price;if(d.status==='redu2')r.currentPrice=.2}}}for(const [oldId,newId] of Object.entries(S.idCorrections||{})){const a=arts.get(oldId);if(a){arts.delete(oldId);arts.set(newId,{...a,id:newId})}for(const r of rows.values())if(r.id===oldId)r.id=newId}return {arts:[...arts.values()],rows:[...rows.values()]}}
@@ -351,6 +351,8 @@ async function syncSharedLearning(){
    limit--;sent++;
   }
  }
+ // Das kompakte gemeinsame Textmodell wird beim Abgleich geladen; Fotos bleiben im privaten Archiv.
+ try{const model=await api('learningModel');if(model?.productText?.items?.length)await update(n=>{n.productTextModel=model.productText;});}catch(e){console.warn('Produktlernmodell nicht geladen',e)}
  sharedLearningState=limit===0?'Verbunden · weitere Beispiele folgen beim nächsten Abgleich':'Verbunden';
  const status=document.getElementById('sharedLearningStatus');if(status)status.textContent=sharedLearningState;
  return {sent,remaining:limit===0};
@@ -455,6 +457,21 @@ async function ownAiSnapshot(data){const bitmap=await createImageBitmap(await (a
 $('aiLocal').onclick=act(async()=>{if(!photoGalleryDraft.length)throw Error('Bitte zuerst Produktfotos hinzufügen.');const status=$('localOcrStatus');const result=await window.vachaClassifyProductPhotos(photoGalleryDraft,text=>{if(status)status.textContent=text});if(status)status.textContent='Lokale Bild-KI: '+result.name+' ('+Math.round(result.confidence*100)+' %, '+result.seconds.toFixed(1)+' s) – '+result.note+'. Sie erkennt Produktgruppen, nicht die genaue Marke oder den Preis.';msg('Lokaler Vorschlag: '+result.name+' ('+Math.round(result.confidence*100)+' %). Bitte prüfen.')});
 const oldRender=render;render=function(){oldRender();drawGallery();drawArticlePhotoArchive()};
 const oldSync=sync;sync=async function(){await oldSync();drawGallery()};
+function vachaSuggestProductFromOcr(text,barcode){
+ const model=S.productTextModel,items=model&&model.items||[];
+ if(!items.length)return null;
+ const code=String(barcode||'').replace(/\D/g,'');
+ let candidates=items.filter(x=>code&&String(x.barcode||'').replace(/\D/g,'')===code);
+ if(!candidates.length){
+  const tokens=[...new Set(String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').match(/[a-z0-9]{2,}/g)||[])];
+  const score=x=>{const set=new Set(x.tokens||[]);let hit=0;for(const t of tokens)if(set.has(t))hit++;return hit/Math.max(1,tokens.length+set.size-hit)};
+  const ranked=items.map(item=>({item,score:score(item)})).sort((a,b)=>b.score-a.score);
+  if(!ranked.length||ranked[0].score<0.28||(ranked[1]&&ranked[0].score-ranked[1].score<0.06))return null;
+  candidates=[ranked[0].item];
+ }
+ return candidates[0]||null;
+}
+window.vachaSuggestProductFromOcr=vachaSuggestProductFromOcr;
 window.vachaBarcodeFromPhoto=barcodeFromPhoto;drawGallery();
 })();
 </script><script src="./ml/product-classifier.js?v=20261127-2"></script><script src="./ocr/local-recognition.js?v=20261129-3"></script><script src="./vendor/JsBarcode.all.min.js"></script></body></html>
