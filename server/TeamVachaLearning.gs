@@ -40,22 +40,85 @@ function tvLearnUpload_(raw) {
   // Inhaltlicher Hash, unabhängig von Gerät und lokaler ID.
   const hash=tvLearnHash_(JSON.stringify(s)),name=s.kind+'-'+hash+'.json',lock=LockService.getScriptLock();
   lock.waitLock(15000);
+  let duplicate=false;
   try{
     const folder=tvLearnFolder_();
-    if(folder.getFilesByName(name).hasNext())return {accepted:true,duplicate:true,key:hash};
-    s.receivedAt=new Date().toISOString();
-    folder.createFile(name,JSON.stringify(s),MimeType.PLAIN_TEXT);
-    return {accepted:true,duplicate:false,key:hash};
+    if(folder.getFilesByName(name).hasNext())duplicate=true;
+    else{s.receivedAt=new Date().toISOString();folder.createFile(name,JSON.stringify(s),MimeType.PLAIN_TEXT);}
   }finally{lock.releaseLock()}
+  let modelStatus='';
+  if(s.kind==='product'&&s.ocrText){
+    try{if(!tvLearnReadProductModel_())modelStatus=tvLearnTrainProductText().status||'';}
+    catch(e){console.log('Product model deferred: '+String(e&&e.message||e));}
+  }
+  return {accepted:true,duplicate,key:hash,modelStatus};
 }
 function tvLearnReadModel_(){
   const files=tvLearnFolder_().getFilesByName('ocr-date-model.json');
   if(!files.hasNext())return null;
   return JSON.parse(files.next().getBlob().getDataAsString());
 }
+function tvLearnReadProductModel_(){
+  const files=tvLearnFolder_().getFilesByName('product-text-model.json');
+  return files.hasNext()?JSON.parse(files.next().getBlob().getDataAsString()):null;
+}
+function tvLearnTokens_(text){
+  const stop={der:1,die:1,das:1,und:1,mit:1,für:1,from:1,the:1,und:1,bei:1,auf:1,je:1,pro:1};
+  return [...new Set(String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .match(/[a-z0-9]{2,}/g)||[])].filter(t=>!stop[t]).slice(0,100);
+}
+function tvLearnProductKey_(s){
+  return String(s.barcode||'').replace(/\D/g,'')||(
+    String(s.name||'').toLowerCase().replace(/[^a-z0-9äöüß]+/g,' ').trim()+'|'+String(s.quantity||'')+'|'+String(s.unit||'').toLowerCase()
+  );
+}
+function tvLearnProductScore_(query,item){
+  const a=new Set(query||[]),b=new Set(item.tokens||[]);if(!a.size||!b.size)return 0;
+  let hit=0;for(const t of a)if(b.has(t))hit++;
+  return hit/(a.size+b.size-hit);
+}
+function tvLearnTrainProductText(){
+  const folder=tvLearnFolder_(),files=folder.getFiles(),rows=[],started=Date.now();
+  while(files.hasNext()){
+    if(Date.now()-started>180000)throw Error('Trainingsscan zu groß; Lernspeicher benötigt Indexierung');
+    const f=files.next();if(!/^product-[0-9a-f]{64}\.json$/.test(f.getName()))continue;
+    const s=JSON.parse(f.getBlob().getDataAsString()),tokens=tvLearnTokens_(s.ocrText);
+    if(s.name&&tokens.length>=3)rows.push({key:tvLearnProductKey_(s),barcode:s.barcode||'',name:s.name,
+      quantity:s.quantity??'',unit:s.unit||'',price:s.price??'',deposit:s.deposit??'',tokens});
+  }
+  const grouped={};for(const r of rows){const key=r.key;if(!grouped[key]||r.tokens.length>grouped[key].tokens.length)grouped[key]=r;}
+  const items=Object.values(grouped).sort((a,b)=>a.key.localeCompare(b.key)).slice(0,500);
+  if(rows.length<1||items.length<1)return {status:'not-enough-data',examples:rows.length,products:items.length};
+  // Check that confirmed rows retrieve their own confirmed product label with adequate text overlap.
+  let checked=0,correct=0;
+  for(const row of rows){
+    const ranked=items.map(item=>({item,score:tvLearnProductScore_(row.tokens,item)})).sort((a,b)=>b.score-a.score);
+    if(!ranked.length||ranked[0].score<0.28)continue;
+    checked++;if(ranked[0].item.key===row.key)correct++;
+  }
+  const accuracy=checked?correct/checked:0;
+  // Confirmed examples form a lookup memory; client-side text suggestions require a high score and clear margin.
+  const model={version:'product-text-'+new Date().toISOString(),trainedAt:new Date().toISOString(),
+    examples:rows.length,products:items.length,validation:{checked,correct,accuracy},
+    items:items.map(({key,barcode,name,quantity,unit,price,deposit,tokens})=>({key,barcode,name,quantity,unit,price,deposit,tokens}))};
+  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  try{
+    const existing=folder.getFilesByName('product-text-model.json');
+    if(existing.hasNext()){const f=existing.next();f.makeCopy('product-text-model-backup-'+Date.now()+'.json',folder);f.setContent(JSON.stringify(model));}
+    else folder.createFile('product-text-model.json',JSON.stringify(model),MimeType.PLAIN_TEXT);
+  }finally{lock.releaseLock()}
+  return {status:'published',examples:rows.length,products:items.length,validation:model.validation};
+}
+function tvLearnTrainAll(){
+  const date=tvLearnTrainOcr();
+  const product=tvLearnTrainProductText();
+  return {date,product};
+}
+
 function tvLearnModel_(){
-  const m=tvLearnReadModel_();
-  return m?{version:m.version,map:m.map,trainedAt:m.trainedAt}:null;
+  const m=tvLearnReadModel_(),productText=tvLearnReadProductModel_();
+  if(!m&&!productText)return null;
+  return {version:m?.version||productText?.version||'learning-v1',map:m?.map||{},trainedAt:m?.trainedAt||productText?.trainedAt||'',productText:productText?{version:productText.version,trainedAt:productText.trainedAt,validation:productText.validation,items:productText.items}:null};
 }
 function tvLearnStatus_(){
   const files=tvLearnFolder_().getFiles(),counts={product:0,mhd:0,recent:0};
@@ -64,7 +127,9 @@ function tvLearnStatus_(){
     counts[match[1]]++;if(f.getDateCreated().getTime()>=since)counts.recent++;
   }
   const m=tvLearnReadModel_();
-  return {counts,trainingEnabled:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='tvLearnTrainOcr'),model:m?{version:m.version,trainedAt:m.trainedAt,validation:m.validation}:null};
+  return {counts,trainingEnabled:ScriptApp.getProjectTriggers().some(t=>['tvLearnTrainAll','tvLearnTrainOcr'].includes(t.getHandlerFunction())),
+    model:m?{version:m.version,trainedAt:m.trainedAt,validation:m.validation}:null,
+    productModel:(()=>{const p=tvLearnReadProductModel_();return p?{version:p.version,trainedAt:p.trainedAt,examples:p.examples,products:p.products,validation:p.validation}:null})()};
 }
 // Eigenständiges, kleines OCR-Korrekturmodell. Es trainiert KEIN neuronales Bildmodell.
 // Gelernt werden Buchstaben->Ziffern-Verwechslungen in klar segmentierten Datumsstempeln.
@@ -119,8 +184,9 @@ function tvLearnTrainOcr(){
 // Einmal manuell im autorisierten Apps-Script-Editor ausführen, nach Freigabe und Test.
 function tvLearnInstallWeeklyTraining(){
   tvLearnFolder_();
-  if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='tvLearnTrainOcr'))
-    ScriptApp.newTrigger('tvLearnTrainOcr').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).inTimezone('Europe/Berlin').create();
+  const triggers=ScriptApp.getProjectTriggers();
+  for(const t of triggers)if(['tvLearnTrainOcr','tvLearnTrainAll'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t);
+  ScriptApp.newTrigger('tvLearnTrainAll').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).inTimezone('Europe/Berlin').create();
 }
 
 function tvLearnCapabilities_(){tvLearnFolder_();return {version:2,learning:true,archive:true};}
