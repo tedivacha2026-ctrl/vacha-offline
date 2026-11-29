@@ -420,17 +420,13 @@ async function scanBarcodeFile(f){if(!f)return;if(!('BarcodeDetector'in window))
   await update(n=>{n.config.mhdNotifications=false;n.config.mhdBackgroundSync=false});
   updateMhdNotifyUi();msg('Reduzierungshinweise auf diesem Handy ausgeschaltet.');return
  }
- if(permission==='denied'){
-  if(S.config.mhdNotifications)await update(n=>{n.config.mhdNotifications=false;n.config.mhdBackgroundSync=false});
-  updateMhdNotifyUi();
-  throw Error('Benachrichtigungen sind für diese App blockiert. Bitte in den Android-App- oder Website-Einstellungen erlauben und danach erneut aktivieren.')
- }
  if(permission!=='granted'){
   permission=await Notification.requestPermission();
   if(permission!=='granted'){
    if(S.config.mhdNotifications)await update(n=>{n.config.mhdNotifications=false;n.config.mhdBackgroundSync=false});
    updateMhdNotifyUi();
-   throw Error('Benachrichtigungen wurden nicht erlaubt. Bitte in den Android-App- oder Website-Einstellungen freigeben.')
+   const site=location.hostname||'diese Website';
+   throw Error(permission==='denied'?'Der Browser meldet Benachrichtigungen für '+site+' weiterhin als blockiert. Bitte genau diese Website in den Browser-Benachrichtigungseinstellungen auf „Zulassen“ stellen.':'Benachrichtigungen wurden nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.')
   }
  }
  const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Der Benachrichtigungsdienst startet noch nicht. Bitte App neu öffnen und erneut versuchen.')),10000))]);
