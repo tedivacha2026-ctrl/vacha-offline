@@ -30,3 +30,13 @@ Daten und Rechte
 - Die Datenbank steht unter ODbL; Bildlizenzen können je Foto abweichen. Bei Weitergabe von Daten/Bildern Lizenz und Namensnennung beachten.
 - Der lokale Klassifikator wurde mit rund 500 öffentlichen Bildern trainiert. Die vorläufige Validierung lag bei rund 74 Prozent; dies ist noch keine Feldprüfung.
 - Preis, Pfand und MHD bitte immer am tatsächlichen Produkt oder TEDi-Preisschild prüfen.
+
+
+ZENTRALER TEAM-VACHA-LERNSPEICHER UND FOTOARCHIV
+- TeamVachaLearning.gs wird zusätzlich zum bestehenden OfflineSync.gs in dasselbe Apps-Script-Projekt übernommen. Code.gs, Index.html und bestehende Funktionen bleiben erhalten.
+- Nach autorisieren_(d.code) im doPost-Router die Aktionen learningCapabilities, learningUpload, learningModel, learningStatus, learningArchivePut, learningArchiveList und learningArchiveGet an die gleichnamigen tvLearn*-Funktionen weiterleiten. learningStatus muss zusätzlich voRequireAdmin_(d.adminToken) aufrufen.
+- tvLearnSetupPrivateFolder einmal im Editor ausführen. Es legt den privaten Drive-Ordner an und setzt TV_LEARNING_FOLDER_ID in Script Properties. Den Ordner nicht öffentlich freigeben.
+- Die PWA lädt Lernbeispiele und Artikelfotos nach bestätigter Anmeldung beim Synchronisieren hoch. Pro Abgleich werden höchstens 10 ausstehende Elemente übertragen; unbestätigte Elemente bleiben lokal und werden beim nächsten Abgleich erneut versucht. Fotos anderer Geräte erscheinen im Artikel-Fotoarchiv.
+- Nach Codeänderungen eine neue Version der bestehenden Web-App bereitstellen. Die vorhandenen Berechtigungen und Funktionen beibehalten.
+- Synchronisierung prüfen: auf Gerät A anmelden, ein Produktfoto oder bestätigtes MHD-Foto speichern und synchronisieren; auf Gerät B denselben Artikel öffnen und synchronisieren; anschließend müssen die gemeinsamen Fotos im Abschnitt „Gespeicherte Artikelfotos“ erscheinen. Im Admin-Panel den gemeinsamen Lernspeicher auf „Verbunden“ prüfen.
+- Lernbeispiele werden zentral gespeichert. tvLearnTrainOcr trainiert ausschließlich MHD-Datums-OCR-Korrekturen aus bestätigten MHD-Beispielen. Dafür sind mindestens 100 geeignete Beispiele und ein erfolgreicher Validierungslauf nötig; diese Funktion trainiert kein Produkt-Bildmodell.
