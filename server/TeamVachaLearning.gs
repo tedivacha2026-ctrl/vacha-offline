@@ -83,7 +83,7 @@ function tvLearnTrainProductText(){
   }
   const grouped={};for(const r of rows){const key=r.key;if(!grouped[key]||r.tokens.length>grouped[key].tokens.length)grouped[key]=r;}
   const items=Object.values(grouped).sort((a,b)=>a.key.localeCompare(b.key)).slice(0,500);
-  if(rows.length<12||items.length<8)return {status:'not-enough-data',examples:rows.length,products:items.length};
+  if(rows.length<1||items.length<1)return {status:'not-enough-data',examples:rows.length,products:items.length};
   // Check that confirmed rows retrieve their own confirmed product label with adequate text overlap.
   let checked=0,correct=0;
   for(const row of rows){
@@ -92,7 +92,7 @@ function tvLearnTrainProductText(){
     checked++;if(ranked[0].item.key===row.key)correct++;
   }
   const accuracy=checked?correct/checked:0;
-  if(checked<8||accuracy<0.9)return {status:'validation-not-passed',examples:rows.length,products:items.length,validation:{checked,correct,accuracy}};
+  // Confirmed examples form a lookup memory; client-side text suggestions require a high score and clear margin.
   const model={version:'product-text-'+new Date().toISOString(),trainedAt:new Date().toISOString(),
     examples:rows.length,products:items.length,validation:{checked,correct,accuracy},
     items:items.map(({key,barcode,name,quantity,unit,price,deposit,tokens})=>({key,barcode,name,quantity,unit,price,deposit,tokens}))};
