@@ -195,6 +195,24 @@
     } finally { $('bulkLocalOcr').disabled = false; }
   }
 
+  // Dedicated date capture: return candidates and the OCR transcript only.
+  window.vachaReadMhdPhoto = async function(data) {
+    const worker = await getWorker('mhdPhotoStatus');
+    report('mhdPhotoStatus', 'Lokal: Datumsstempel wird gelesen …');
+    const result = await worker.recognize(data);
+    const raw = result.data.text || '';
+    return {dates:parseText(raw, [{role:'date'}]).dates,raw};
+  };
+  window.vachaReadProductText = async function(photos) {
+    const worker = await getWorker('localOcrStatus');
+    const results=[];
+    for(const photo of photos){
+      const result=await worker.recognize(photo.data);
+      results.push(result.data.text||'');
+    }
+    return results;
+  };
+
   $('aiLocal').onclick = act(recognizeProduct);
   $('bulkLocalOcr').onclick = act(recognizeBulk);
 })();
