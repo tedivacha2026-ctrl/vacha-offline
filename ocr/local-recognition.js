@@ -142,6 +142,14 @@
         try { fields.barcode = await window.vachaBarcodeFromPhoto(photo.data) || ''; } catch (_) {}
       }
     }
+    const suggestion=window.vachaSuggestProductFromOcr&&window.vachaSuggestProductFromOcr(text,fields.barcode);
+    if(suggestion){
+      if(!fields.name)fields.name=suggestion.name||'';
+      if(!fields.barcode)fields.barcode=suggestion.barcode||'';
+      if(!fields.weight&&suggestion.quantity!==''&&suggestion.quantity!=null)fields.weight={amount:suggestion.quantity,unit:suggestion.unit||''};
+      if(!fields.price&&suggestion.price!=null)fields.price=String(suggestion.price);
+      if(!fields.deposit&&suggestion.deposit!=null)fields.deposit=String(suggestion.deposit);
+    }
     return { fields, seconds: (performance.now() - t0) / 1000 };
   }
 
