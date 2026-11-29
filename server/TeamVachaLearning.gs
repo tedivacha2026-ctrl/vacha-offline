@@ -40,13 +40,18 @@ function tvLearnUpload_(raw) {
   // Inhaltlicher Hash, unabhängig von Gerät und lokaler ID.
   const hash=tvLearnHash_(JSON.stringify(s)),name=s.kind+'-'+hash+'.json',lock=LockService.getScriptLock();
   lock.waitLock(15000);
+  let duplicate=false;
   try{
     const folder=tvLearnFolder_();
-    if(folder.getFilesByName(name).hasNext())return {accepted:true,duplicate:true,key:hash};
-    s.receivedAt=new Date().toISOString();
-    folder.createFile(name,JSON.stringify(s),MimeType.PLAIN_TEXT);
-    return {accepted:true,duplicate:false,key:hash};
+    if(folder.getFilesByName(name).hasNext())duplicate=true;
+    else{s.receivedAt=new Date().toISOString();folder.createFile(name,JSON.stringify(s),MimeType.PLAIN_TEXT);}
   }finally{lock.releaseLock()}
+  let modelStatus='';
+  if(s.kind==='product'&&s.ocrText){
+    try{if(!tvLearnReadProductModel_())modelStatus=tvLearnTrainProductText().status||'';}
+    catch(e){console.log('Product model deferred: '+String(e&&e.message||e));}
+  }
+  return {accepted:true,duplicate,key:hash,modelStatus};
 }
 function tvLearnReadModel_(){
   const files=tvLearnFolder_().getFilesByName('ocr-date-model.json');
