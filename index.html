@@ -314,10 +314,22 @@ async function save(){const w=who(),a=editing;if(a&&pending(a.id))throw Error('E
 async function syncSharedLearning(){
  const cap=await api('learningCapabilities');
  if(!cap||cap.learning!==true||cap.archive!==true)throw Error('Gemeinsamer Lernspeicher ist nicht bereit.');
- let limit=10,sent=0;
+ let limit=10,sent=0,ocrBudget=2;
  async function uploadExample(kind,item){
-  if(limit<=0||item.sharedKey||!item.name||!/^data:image\/jpeg;base64,/i.test(item.image||''))return;
+  if(limit<=0||!item.name||!/^data:image\/jpeg;base64,/i.test(item.image||''))return;
   if(kind==='mhd'&&!/^\d{4}-\d{2}-\d{2}$/.test(String(item.date||'')))return;
+  if(kind==='product'&&!String(item.ocrText||'').trim()&&ocrBudget>0&&window.vachaReadProductText&&Date.now()-Number(item.ocrAttemptedAt||0)>6*60*60*1000){
+   ocrBudget--;const attemptedAt=Date.now();let recognized='';
+   try{recognized=(await window.vachaReadProductText([{data:item.image}]))?.[0]||'';}catch(e){console.warn('Produktfoto-OCR fehlgeschlagen',e)}
+   await update(n=>{
+    const target=(n.ownAiExamples||[]).find(x=>x.id===item.id)||null;
+    if(target){target.ocrAttemptedAt=attemptedAt;if(recognized.trim()){target.ocrText=recognized;target.sharedKey='';}}
+   });
+   item.ocrAttemptedAt=attemptedAt;
+   if(recognized.trim()){item.ocrText=recognized;item.sharedKey='';}
+  }
+  if(kind==='product'&&!String(item.ocrText||'').trim())return;
+  if(item.sharedKey)return;
   const sample={kind,barcode:item.barcode||'',name:item.name,quantity:item.quantity??'',unit:item.unit||'',price:item.price??'',deposit:item.deposit??'',role:item.role||'all',image:item.image,ocrText:item.ocrText||'',source:item.source||'',date:item.date||''};
   const result=await api('learningUpload',{sample});
   if(!result||!result.accepted)throw Error('Lernbeispiel wurde nicht übernommen.');
@@ -328,7 +340,7 @@ async function syncSharedLearning(){
   });
   limit--;sent++;
  }
- for(const item of [...(S.ownAiExamples||[])])await uploadExample('product',item);
+ for(const item of [...(S.ownAiExamples||[])].reverse())await uploadExample('product',item);
  for(const item of [...(S.mhdLearningExamples||[])])await uploadExample('mhd',item);
  for(const [articleId,record] of Object.entries(S.photos||{})){
   if(limit<=0)break;
@@ -474,4 +486,4 @@ function vachaSuggestProductFromOcr(text,barcode){
 window.vachaSuggestProductFromOcr=vachaSuggestProductFromOcr;
 window.vachaBarcodeFromPhoto=barcodeFromPhoto;drawGallery();
 })();
-</script><script src="./ml/product-classifier.js?v=20261127-2"></script><script src="./ocr/local-recognition.js?v=20261129-4"></script><script src="./vendor/JsBarcode.all.min.js"></script></body></html>
+</script><script src="./ml/product-classifier.js?v=20261127-2"></script><script src="./ocr/local-recognition.js?v=20261129-5"></script><script src="./vendor/JsBarcode.all.min.js"></script></body></html>
