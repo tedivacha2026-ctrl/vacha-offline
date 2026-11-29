@@ -1,0 +1,121 @@
+// Team Vacha – serverseitiger Lernspeicher. Keine Zugangsdaten in dieser Datei.
+// Einbindung: in bestehendem doPost NACH erfolgreicher serverseitiger Autorisierung:
+// if (d.action === 'learningUpload') return reply({ok:true,data:tvLearnUpload_(d.sample)});
+// if (d.action === 'learningStatus') { vorhandene Admin-Token-Prüfung anwenden;
+//   return reply({ok:true,data:tvLearnStatus_()}); }
+// if (d.action === 'learningModel') return reply({ok:true,data:tvLearnModel_()});
+// Alle drei Routen nur nach Prüfung des aktiven Mitarbeiterkontos bzw. der Session.
+// In Script Properties TV_LEARNING_FOLDER_ID setzen; niemals an Browser ausgeben.
+function tvLearnFolder_() {
+  const id=PropertiesService.getScriptProperties().getProperty('TV_LEARNING_FOLDER_ID');
+  if(!id)throw Error('Lernspeicher nicht eingerichtet');
+  const folder=DriveApp.getFolderById(id);
+  if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Lernordner ist nicht privat');
+  return folder;
+}
+function tvLearnHash_(v) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,v,Utilities.Charset.UTF_8)
+    .map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
+}
+function tvLearnDate_(v) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';
+  const d=new Date(v+'T00:00:00Z');
+  return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===v?v:'';
+}
+function tvLearnUpload_(raw) {
+  if(!raw||!['product','mhd'].includes(raw.kind))throw Error('Ungültiger Lernbeispieltyp');
+  const s={kind:raw.kind};
+  for(const [k,max] of Object.entries({barcode:60,name:150,quantity:40,unit:10,price:40,deposit:40,role:20,ocrText:12000,source:50,date:10})){
+    if(raw[k]!=null)s[k]=String(raw[k]).slice(0,max);
+  }
+  if(!s.name||typeof raw.image!=='string'||raw.image.length>2200000||
+    !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(raw.image))throw Error('Lernbild fehlt oder ungültig');
+  if(s.kind==='mhd'&&!tvLearnDate_(s.date||''))throw Error('Bestätigtes MHD fehlt');
+  s.image=raw.image;
+  const bytes=Utilities.base64Decode(s.image.split(',')[1]);
+  if(bytes.length<4||((bytes[0]+256)%256)!==255||((bytes[1]+256)%256)!==216)throw Error('Ungültiges JPEG');
+  // Inhaltlicher Hash, unabhängig von Gerät und lokaler ID.
+  const hash=tvLearnHash_(JSON.stringify(s)),name=s.kind+'-'+hash+'.json',lock=LockService.getScriptLock();
+  lock.waitLock(15000);
+  try{
+    const folder=tvLearnFolder_();
+    if(folder.getFilesByName(name).hasNext())return {accepted:true,duplicate:true,key:hash};
+    s.receivedAt=new Date().toISOString();
+    folder.createFile(name,JSON.stringify(s),MimeType.PLAIN_TEXT);
+    return {accepted:true,duplicate:false,key:hash};
+  }finally{lock.releaseLock()}
+}
+function tvLearnReadModel_(){
+  const files=tvLearnFolder_().getFilesByName('ocr-date-model.json');
+  if(!files.hasNext())return null;
+  return JSON.parse(files.next().getBlob().getDataAsString());
+}
+function tvLearnModel_(){
+  const m=tvLearnReadModel_();
+  return m?{version:m.version,map:m.map,trainedAt:m.trainedAt}:null;
+}
+function tvLearnStatus_(){
+  const files=tvLearnFolder_().getFiles(),counts={product:0,mhd:0,recent:0};
+  const since=Date.now()-7*86400000;
+  while(files.hasNext()){const f=files.next(),match=f.getName().match(/^(product|mhd)-[0-9a-f]{64}\.json$/);if(!match)continue;
+    counts[match[1]]++;if(f.getDateCreated().getTime()>=since)counts.recent++;
+  }
+  const m=tvLearnReadModel_();
+  return {counts,trainingEnabled:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='tvLearnTrainOcr'),model:m?{version:m.version,trainedAt:m.trainedAt,validation:m.validation}:null};
+}
+// Eigenständiges, kleines OCR-Korrekturmodell. Es trainiert KEIN neuronales Bildmodell.
+// Gelernt werden Buchstaben->Ziffern-Verwechslungen in klar segmentierten Datumsstempeln.
+function tvLearnCandidates_(text,map){
+  const out=[];
+  const tokens=String(text||'').match(/[0-9A-Za-z]{1,2}[.\/-][0-9A-Za-z]{1,2}[.\/-](?:[0-9A-Za-z]{4}|[0-9A-Za-z]{2})(?![0-9A-Za-z])/g)||[];
+  for(const t of tokens){
+    const p=t.toUpperCase().replace(/[A-Z]/g,c=>map[c]||c).split(/[.\/-]/);
+    if(!p.every(x=>/^\d+$/.test(x)))continue;
+    const iso=(p[2].length===2?'20':'')+p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');
+    if(tvLearnDate_(iso)&&!out.includes(iso))out.push(iso);
+  }return out;
+}
+function tvLearnTrainOcr(){
+  const folder=tvLearnFolder_(),files=folder.getFiles(),rows=[],started=Date.now();
+  // Begrenzte Laufzeit; kein unkontrolliertes Überschreiten von Apps-Script-Limits.
+  while(files.hasNext()){
+    if(Date.now()-started>180000)throw Error('Trainingsscan zu groß; inkrementellen Index einrichten');
+    const f=files.next();if(!/^mhd-[0-9a-f]{64}\.json$/.test(f.getName()))continue;
+    const s=JSON.parse(f.getBlob().getDataAsString());
+    if(s.ocrText&&tvLearnDate_(s.date)&&s.name)rows.push(s);
+  }
+  if(rows.length<100)return {status:'not-enough-data',count:rows.length};
+  // Gleiche Artikel bleiben in derselben Teilmenge; Testdaten sind nicht Trainingsdaten.
+  const split=s=>parseInt(tvLearnHash_(String(s.barcode||s.name).toLowerCase()).slice(0,8),16)%5;
+  const train=rows.filter(s=>split(s)!==0),test=rows.filter(s=>split(s)===0);
+  if(train.length<75||test.length<20)return {status:'not-enough-validation'};
+  const tally={};
+  for(const s of train){
+    const [y,m,d]=s.date.split('-'),target=[d,m,y];
+    const tokens=String(s.ocrText).toUpperCase().match(/[0-9A-Z]{2}[.\/-][0-9A-Z]{2}[.\/-](?:[0-9A-Z]{4}|[0-9A-Z]{2})(?![0-9A-Z])/g)||[];
+    if(tokens.length!==1)continue;
+    const p=tokens[0].split(/[.\/-]/),t=[target[0],target[1],p[2].length===2?y.slice(2):y];
+    const a=p.join(''),b=t.join('');
+    if(a.length!==b.length||[...a].some((c,i)=>/\d/.test(c)&&c!==b[i]))continue;
+    for(let i=0;i<a.length;i++)if(/[A-Z]/.test(a[i])){const x=tally[a[i]]||(tally[a[i]]={});x[b[i]]=(x[b[i]]||0)+1;}
+  }
+  const map={};
+  for(const c in tally){const pairs=Object.entries(tally[c]).sort((a,b)=>b[1]-a[1]),total=pairs.reduce((n,x)=>n+x[1],0);if(pairs[0][1]>=5&&pairs[0][1]/total>=.95)map[c]=pairs[0][0];}
+  const score=m=>test.reduce((a,s)=>{const c=tvLearnCandidates_(s.ocrText,m);if(c.length===1){if(c[0]===s.date)a.correct++;else a.wrong++;}return a;},{correct:0,wrong:0});
+  const old=tvLearnReadModel_(),baseline=score(old?.map||{}),candidate=score(map);
+  if(candidate.correct<=baseline.correct||candidate.wrong>baseline.wrong)return {status:'no-improvement',baseline,candidate};
+  const model={version:'ocr-'+new Date().toISOString(),trainedAt:new Date().toISOString(),map,validation:{size:test.length,baseline,candidate}};
+  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  try{
+    const existing=folder.getFilesByName('ocr-date-model.json');
+    if(existing.hasNext()){const f=existing.next();f.makeCopy('ocr-date-model-backup-'+Date.now()+'.json',folder);f.setContent(JSON.stringify(model));}
+    else folder.createFile('ocr-date-model.json',JSON.stringify(model),MimeType.PLAIN_TEXT);
+  }finally{lock.releaseLock()}
+  return {status:'published',validation:model.validation};
+}
+// Einmal manuell im autorisierten Apps-Script-Editor ausführen, nach Freigabe und Test.
+function tvLearnInstallWeeklyTraining(){
+  tvLearnFolder_();
+  if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='tvLearnTrainOcr'))
+    ScriptApp.newTrigger('tvLearnTrainOcr').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).inTimezone('Europe/Berlin').create();
+}
