@@ -102,8 +102,11 @@ public final class MainActivity extends Activity {
         public String readPhotoBase64(int index) {
             if (index < 0 || index >= photoPaths.size()) return "";
             try (FileInputStream input = new FileInputStream(photoPaths.get(index))) {
-                byte[] bytes = input.readAllBytes();
-                return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[16384];
+                int length;
+                while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
+                return android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP);
             } catch (Exception error) {
                 return "";
             }
