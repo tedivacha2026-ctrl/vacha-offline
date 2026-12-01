@@ -153,7 +153,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
     private void startCamera() {
         controller = new LifecycleCameraController(this);
         controller.setCameraSelector(CameraSelector.DEFAULT_BACK_CAMERA);
-        controller.setEnabledUseCases(CameraController.PREVIEW | CameraController.IMAGE_CAPTURE);
+        controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE);
         controller.setImageCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY);
         controller.setTapToFocusEnabled(true);
         controller.setPinchToZoomEnabled(true);
