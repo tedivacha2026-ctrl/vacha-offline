@@ -164,7 +164,25 @@
     if (!photoGalleryDraft.length) throw Error('Bitte zuerst Produktfotos auswählen.');
     $('aiLocal').disabled = true;
     const t0 = performance.now();
+    let classifierNote = '';
     try {
+      // Das lokale Bildmodell ergänzt die Texterkennung um eine grobe Produktgruppe.
+      // Bei einem nicht verfügbaren Modell läuft die OCR-Erkennung trotzdem weiter.
+      try {
+        if (typeof window.vachaClassifyProductPhotos === 'function') {
+          const category = await window.vachaClassifyProductPhotos(
+            photoGalleryDraft,
+            text => report('localOcrStatus', text)
+          );
+          classifierNote = ' Produktgruppe (grob): ' + category.name + ' (' +
+            Math.round(category.confidence * 100) + ' %).';
+        } else {
+          classifierNote = ' Produktgruppenmodell aktuell nicht verfügbar.';
+        }
+      } catch (_) {
+        classifierNote = ' Produktgruppenmodell aktuell nicht verfügbar; Texterkennung lief weiter.';
+      }
+
       const result = await recognize(photoGalleryDraft, 'localOcrStatus');
       const f = result.fields, changed = [];
       fillEmpty('name', f.name, 'Name', changed);
@@ -176,8 +194,8 @@
       if (typeof label === 'function') label();
       const total = (performance.now() - t0) / 1000;
       const note = 'Lokale Erkennung: ' + total.toFixed(1) + ' s für ' + photoGalleryDraft.length + ' Foto(s).';
-      report('localOcrStatus', note + (changed.length ? ' Vorschläge: ' + changed.join(', ') + '. Bitte prüfen.' : ' Keine passenden Angaben sicher gefunden.'));
-      msg(note + (changed.length ? ' Vorschläge eingetragen: ' + changed.join(', ') + '. Bitte prüfen.' : ' Bitte näher fotografieren oder Felder ergänzen.'), !changed.length);
+      report('localOcrStatus', note + classifierNote + (changed.length ? ' Vorschläge: ' + changed.join(', ') + '. Bitte prüfen.' : ' Keine passenden Angaben sicher gefunden.'));
+      msg(note + classifierNote + (changed.length ? ' Vorschläge eingetragen: ' + changed.join(', ') + '. Bitte prüfen.' : ' Bitte näher fotografieren oder Felder ergänzen.'), !changed.length);
     } finally { $('aiLocal').disabled = false; }
   }
 
