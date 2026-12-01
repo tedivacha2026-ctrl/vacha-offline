@@ -17,7 +17,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.activity.ComponentActivity;
-import androidx.camera.core.CameraController;
+import androidx.camera.view.CameraController;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
@@ -50,6 +50,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
     private Button captureButton;
     private Button doneButton;
     private boolean captureBusy;
+    private boolean keepPhotoFiles;
     private int maxPhotos = 5;
 
     @Override
@@ -245,6 +246,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
         for (File file : photos) paths.add(file.getAbsolutePath());
         Intent result = new Intent();
         result.putStringArrayListExtra(EXTRA_PHOTO_PATHS, paths);
+        keepPhotoFiles = true;
         setResult(RESULT_OK, result);
         finish();
     }
@@ -266,6 +268,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        if (!keepPhotoFiles) for (File file : photos) file.delete();
         if (cameraExecutor != null) cameraExecutor.shutdown();
         super.onDestroy();
     }
