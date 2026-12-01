@@ -80,8 +80,7 @@ public final class MainActivity extends Activity {
             webView.evaluateJavascript("window.onTeamVachaNativeCaptureCancelled&&window.onTeamVachaNativeCaptureCancelled()", null);
             return;
         }
-        pendingPaths = data.getStringArrayListExtra(CameraCaptureActivity.EXTRA_PHOTO_PATHS);
-        deliverNativePhotos();
+        setReturnedPhotos(data.getStringArrayListExtra(CameraCaptureActivity.EXTRA_PHOTO_PATHS));
     }
 
     private void deliverNativePhotos() {
@@ -130,9 +129,4 @@ public final class MainActivity extends Activity {
         deliverNativePhotos();
     }
 
-    @Override
-    @SuppressWarnings("deprecation")
-    protected void onActivityResult(int requestCode, int resultCode, Intent data, boolean unused) {
-        super.onActivityResult(requestCode, resultCode, data);
-    }
 }
