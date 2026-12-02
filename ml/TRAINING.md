@@ -30,6 +30,8 @@ python ml/train_product_model.py /pfad/zum/Bilderordner
 
 Das Skript trainiert einen MobileNetV2-Klassifikator, hält Produktgruppen beim 80/20-Split zusammen und schreibt ein Kandidatenmodell samt Prüfbericht nach `ml/training-output/`. Das bestehende App-Modell bleibt dabei unverändert. Zur Übernahme muss die Prüfung mindestens 75 % Gesamtgenauigkeit und mindestens 50 % pro Gruppe ausweisen:
 
+Die Fotos und Exporte bleiben lokal. `ml/data/`, `ml/training-output/` und die App-Exportdateien sind in `.gitignore` eingetragen und gehören nicht in das öffentliche App-Repository.
+
 ```bash
 python ml/train_product_model.py /pfad/zum/Bilderordner --promote
 ```
