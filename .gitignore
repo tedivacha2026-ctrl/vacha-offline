@@ -2,3 +2,4 @@
 ml/data/
 ml/training-output/
 Team-Vacha-Lernbeispiele-*.json
+ml/vacha-product-model.tflite.previous
