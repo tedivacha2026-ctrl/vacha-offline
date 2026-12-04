@@ -271,11 +271,17 @@ function renderArticleMergeOptions(){
  target.onchange=()=>{renderMergeSelectedSummary();suggestArticleMergeTarget()};
  renderMergeSelectedSummary();
 }
+const mergeNameStopWords=new Set(['eine','einer','eines','mit','ohne','und','oder','der','die','das','den','dem','des','fuer','von','zum','zur','und','mineralwasser','wasser','getraenk','getraenke','drink','drinks','medium','produkt','artikel','packung','pack']);
+const mergeVariantValues={zitrone:['zitrone','zitronen','lemon'],limette:['lime','limette','limetten'],pfirsich:['pfirsich','peach'],traube:['traube','grape'],erdbeere:['erdbeer','erdbeeren','strawberry'],karamell:['karamell','caramel'],erdnuss:['erdnuss','peanut'],haselnuss:['haselnuss','hazelnut'],pistazie:['pistazie','pistachio'],blau:['blau','blue'],rot:['rot','red'],gruen:['gruen','green'],schwarz:['schwarz','black'],gelb:['gelb','yellow'],lila:['lila','purple'],orange:['orange'],zero:['zero','zuckerfrei'],original:['original','classic'],cherry:['cherry','kirsche','kirschen'],vanille:['vanille','vanilla']};
+const mergeVariantFamily={zitrone:'citrus',limette:'citrus',pfirsich:'stonefruit',traube:'grape',erdbeere:'berry',karamell:'sweet',erdnuss:'nut',haselnuss:'nut',pistazie:'nut',blau:'color',rot:'color',gruen:'color',schwarz:'color',gelb:'color',lila:'color',orange:'color',zero:'cola-style',original:'cola-style',cherry:'cola-style',vanille:'flavor'};
+function mergeNameTokens(value){const words=catalogKey(value).split(' ').filter(t=>t.length>=2&&!mergeNameStopWords.has(t));return new Set(words.map(token=>{for(const [canonical,variants] of Object.entries(mergeVariantValues))if(variants.includes(token))return canonical;return token}))}
+function mergeHasVariantConflict(left,right){const a=mergeNameTokens(left),b=mergeNameTokens(right),byFamily=new Map();for(const token of a){const family=mergeVariantFamily[token];if(family)byFamily.set(family,token)}for(const token of b){const family=mergeVariantFamily[token],other=family&&byFamily.get(family);if(other&&other!==token)return true}return false}
+function mergeNameSimilarity(left,right){const leftKey=catalogKey(left),rightKey=catalogKey(right);if(!leftKey||!rightKey)return 0;if(leftKey===rightKey)return 1;if(mergeHasVariantConflict(left,right))return 0;const a=mergeNameTokens(left),b=mergeNameTokens(right);if(!a.size||!b.size)return 0;let shared=0;for(const token of a)if(b.has(token))shared++;if(Math.min(a.size,b.size)===1)return a.size===1&&b.size===1&&shared===1?1:0;const score=shared/(a.size+b.size-shared);return shared>=2&&score>=0.64?score:0}
 function renderAutomaticMergePairs(){
  const host=$('mergePairSuggestions');if(!host)return;host.replaceChildren();
  const arts=view().arts,from=arts.filter(a=>!/^\d{8,14}$/.test(articleCode(a.id))),targets=arts.filter(a=>/^\d{8,14}$/.test(articleCode(a.id))),stop=new Set(['eine','einer','eines','mit','ohne','und','oder','der','die','das','den','dem','des','fuer','von','zum','zur']),pairs=[];
- for(const item of from){const itemTokens=catalogKey(item.name).split(' ').filter(t=>t.length>=4&&!stop.has(t));if(!itemTokens.length)continue;for(const original of targets){const originalName=catalogKey(original.name),hits=itemTokens.filter(t=>originalName.includes(t)),score=hits.length/itemTokens.length;if(hits.length&&hits.some(t=>t.length>=6)&&(score>=0.45||hits.length>=2))pairs.push({item,original,hits,score})}}
- pairs.sort((a,b)=>b.score-a.score||b.hits.length-a.hits.length||a.item.name.localeCompare(b.item.name,'de'));const top=pairs.slice(0,10);
+ for(const item of from){for(const original of targets){const score=mergeNameSimilarity(item.name,original.name);if(score>=0.64)pairs.push({item,original,score})}}
+ pairs.sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name,'de'));const top=pairs.slice(0,10);
  if(!top.length){host.append(el('small','Aktuell wurden keine ausreichend ähnlichen Paare gefunden. Nutze die Namenssuche oben.'));return}
  for(const pair of top){
   const button=document.createElement('button');button.type='button';button.className='secondary';
@@ -292,7 +298,7 @@ function suggestArticleMergeTarget(){
  const source=$('mergeSource'),target=$('mergeTarget'),sourceSearch=$('mergeSourceSearch'),targetSearch=$('mergeTargetSearch'),hint=$('mergeHint'),suggestions=$('mergeSuggestions'),arts=view().arts,selected=arts.find(a=>a.id===source.value),query=selected?.name||sourceSearch.value.trim(),tokens=catalogKey(query).split(' ').filter(t=>t.length>=2),targets=arts.filter(a=>/^\d{8,14}$/.test(articleCode(a.id)));
  suggestions.replaceChildren();
  if(!tokens.length){hint.textContent='Tippe einen Namen ein; passende mögliche Duplikate erscheinen hier.';return}
- const ranked=targets.map(a=>{const name=catalogKey(a.name),hits=tokens.filter(t=>name.includes(t)).length,score=hits/Math.max(1,tokens.length);return {a,hits,score}}).filter(x=>x.hits&&(tokens.length===1||x.hits>=2||x.score>=0.7)).sort((a,b)=>b.score-a.score||b.hits-a.hits||a.a.name.localeCompare(b.a.name,'de')).slice(0,5);
+ const ranked=targets.map(a=>({a,score:mergeNameSimilarity(query,a.name)})).filter(x=>x.score>=0.64).sort((a,b)=>b.score-a.score||a.a.name.localeCompare(b.a.name,'de')).slice(0,5);
  if(ranked.length){
   suggestions.append(el('small',selected?'Mögliche Originale für „'+selected.name+'“:':'Mögliche Originale zu deiner Suche:'));
   for(const item of ranked){
