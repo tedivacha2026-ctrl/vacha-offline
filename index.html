@@ -367,8 +367,38 @@ function drawArticlePhotoArchive(){
   const entry=el('div',null,'entry'),row=el('div',null,'resultrow'),thumb=el('div',null,'thumb'),im=el('img');im.src=p.data;im.alt=names[p.role]||'Artikelfoto';thumb.append(im);thumb.onclick=()=>showPhotoPreview(p.data,im.alt);const info=el('div',null,'resultinfo');info.append(el('b',im.alt),el('small',p.confirmedDate?'Bestätigtes MHD: '+fmt(p.confirmedDate):p.ocrText?'OCR-Rohtext gespeichert':p.ocrStatus==='empty'?'Automatisch gelesen – kein Text erkannt':'OCR wird automatisch ergänzt'));row.append(thumb,info);entry.append(row);
   if(['date','all','auto'].includes(p.role))entry.append(btn('Als MHD-Foto verwenden',()=>{if(editing?.id!==a.id)return;dedicatedMhdPhoto={data:p.data,role:'date',ocrText:p.ocrText||''};showDedicatedMhdPhoto();if(p.confirmedDate)$('dates').value=fmt(p.confirmedDate);$('mhdPhotoPanel').scrollIntoView({block:'center'});return recognizeDedicatedMhd()}));
   if(!p.ocrText)entry.append(btn('Text lokal lesen und speichern',async()=>{if(!window.vachaReadMhdPhoto)throw Error('Lokale OCR noch nicht verfügbar.');const result=await window.vachaReadMhdPhoto(p.data);const raw=result.raw||'';if(!raw.trim())throw Error('Kein lesbarer Text erkannt.');await update(n=>{mergeArticlePhotoArchive(n,a.id,[{...p,ocrText:raw}]);for(const x of [...(n.ownAiExamples||[]),...(n.mhdLearningExamples||[])])if(x.image===p.data&&String(x.barcode)===String(a.id))x.ocrText=raw;if(p.role!=='date')addProductLearning(n,a,[{...p,ocrText:raw}],'archive-ocr')});msg('OCR-Rohtext lokal gespeichert; noch kein korrigierter Referenztext.')}));
+  if(aiAdminAllowed())entry.append(btn('🗑️ Foto überall löschen',()=>removeArticlePhotoEverywhere(a.id,p),'warn'));
+  else entry.append(el('small','Vollständiges Löschen ist nur nach Administrator-Anmeldung möglich.'));
   host.append(entry);
  }
+}
+async function removeArticlePhotoEverywhere(articleId,photo){
+ if(!aiAdminAllowed())throw Error('Bitte zuerst als Administrator anmelden.');
+ if(!navigator.onLine)throw Error('Für das vollständige Löschen muss das Gerät online sein.');
+ if(!photo?.data)throw Error('Das Foto konnte nicht eindeutig zugeordnet werden.');
+ if(!confirm('Dieses Foto aus allen Artikelfotos und KI-Lernbeispielen löschen? Die Löschung gilt für das gemeinsame Archiv und kann nicht rückgängig gemacht werden.'))return;
+ const image=photo.data,result=await api('learningPhotoDelete',{image,adminToken});
+ if(!result?.deleted)throw Error('Der Server hat die Löschung nicht bestätigt. Das Foto bleibt erhalten.');
+ await update(n=>{
+  for(const record of Object.values(n.photos||{})){
+   if(record.data===image){record.data='';record.key='local-only'}
+   for(const field of ['archive','gallery'])if(Array.isArray(record[field]))record[field]=record[field].filter(item=>item.data!==image);
+  }
+  for(const field of ['ownAiExamples','mhdLearningExamples'])if(Array.isArray(n[field]))n[field]=n[field].filter(item=>item.image!==image);
+  for(const field of ['aiLegacyExamples','learningExamples'])if(Array.isArray(n[field]))n[field]=n[field].filter(item=>item.image!==image&&item.photo!==image);
+  n.queue=(n.queue||[]).filter(op=>!(op.type==='photo'&&op.data?.photo===image));
+ });
+ if(photoDraft===image){photoDraft='';$('preview').removeAttribute('src');$('preview').hidden=true}
+ if(editing?.id===articleId){photoGalleryDraft=photoGalleryDraft.filter(item=>item.data!==image);if(mhdLearningPhoto?.data===image)mhdLearningPhoto=null;if(dedicatedMhdPhoto?.data===image)resetMhdPhoto();drawGallery()}
+ sharedArchiveCache.clear();drawArticlePhotoArchive();msg('Foto aus dem Artikelbild, dem gemeinsamen Archiv und den lokalen KI-Lernbeispielen gelöscht.');
+}
+async function removeGalleryPhoto(index){
+ const photo=photoGalleryDraft[index];if(!photo)return;
+ if(editing){
+  if(!aiAdminAllowed()){msg('Dieses gespeicherte Foto bleibt im Archiv. Zum vollständigen Löschen bitte als Teamleitung anmelden.',true);return}
+  return removeArticlePhotoEverywhere(editing.id,photo);
+ }
+ photoGalleryDraft.splice(index,1);if(mhdLearningPhoto===photo)mhdLearningPhoto=null;if(photoDraft===photo.data)photoDraft='';drawGallery();
 }
 function articlePhotoForSave(){
   if(photoDraft&&photoDraft!==mhdLearningPhoto?.data&&!photoGalleryDraft.some(p=>p.data===photoDraft&&p.role==='date'))return photoDraft;
@@ -605,7 +635,7 @@ window.vachaOpenCrop=openCrop;
 function drawGallery(){const host=$('photoGallery');if(!host)return;host.replaceChildren();if(photoGalleryDraft.length)host.append(el('small','Für ein Lernbeispiel ein Foto mit dem Datumsstempel markieren und genau ein MHD speichern.'));photoGalleryDraft.forEach((p,i)=>{const box=el('div',null,'entry'),row=el('div',null,'row'),im=el('img');im.src=p.data;im.alt=p.name||('Foto '+(i+1));im.style.maxHeight='90px';const right=el('div',null);right.append(el('small',(i+1)+'. '+(p.name||'Galeriefoto')));const sel=el('select');for(const [v,t] of roles){const o=el('option',t);o.value=v;sel.append(o)}sel.value=p.role||'all';sel.onchange=()=>{p.role=sel.value;if(['front','code'].includes(p.role)&&mhdLearningPhoto===p)mhdLearningPhoto=null;if(p.role==='front'){photoDraft=p.data;$('preview').src=p.data;$('preview').hidden=false}drawGallery()};right.append(sel,btn('✂️ Bearbeiten / zuschneiden',()=>openCrop(i)),btn('Barcode aus diesem Foto lesen',async()=>{const id=await barcodeFromPhoto(p.data);if(id){const existing=$('ean').value.trim();if(existing&&existing!==id&&!confirm('Der erkannte Barcode '+id+' unterscheidet sich von '+existing+'. Übernehmen?'))return;if(!editing&&await openKnownArticle(id))return;$('ean').value=id;const item=await completeFromCatalog(id);msg(item?'Barcode '+id+' erkannt. Produktdaten aus '+item.source+' geladen – bitte prüfen.':'Barcode '+id+' erkannt. Kein Datenbanktreffer; Artikelname und Inhalt ergänzen.')}else msg('Kein Barcode erkannt. Bitte Nummer manuell eingeben.',true)}));const marked=mhdLearningPhoto===p;
 const learningButton=btn(marked?'Als MHD-Foto markiert':'Als MHD-Foto markieren',()=>{mhdLearningPhoto=marked?null:p;drawGallery()});
 learningButton.setAttribute('aria-pressed',String(marked));
-if(['date','all','auto'].includes(p.role||'all'))right.append(learningButton);row.append(im,right);box.append(row,btn('Foto entfernen',()=>{if(mhdLearningPhoto===p)mhdLearningPhoto=null;photoGalleryDraft.splice(i,1);if(photoDraft===p.data)photoDraft='';drawGallery()}));host.append(box)});updateNativeCameraSeries();}
+if(['date','all','auto'].includes(p.role||'all'))right.append(learningButton);row.append(im,right);box.append(row,btn(aiAdminAllowed()&&editing?'🗑️ Foto überall löschen':editing?'Nur Teamleitung kann löschen':'Foto entfernen',()=>removeGalleryPhoto(i),'warn'));host.append(box)});updateNativeCameraSeries();}
 window.vachaDrawGallery=drawGallery;async function rotateCrop(){const im=$('cropImage');if(!im.naturalWidth)await im.decode();const c=document.createElement('canvas'),w=im.naturalWidth,h=im.naturalHeight;c.width=h;c.height=w;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(Math.PI/2);x.drawImage(im,-w/2,-h/2);cropSource=c.toDataURL('image/jpeg',.88);im.src=cropSource;await im.decode();cropRect=null;showCropRect()}
 async function applyCrop(){const im=$('cropImage');if(!im.naturalWidth)await im.decode();const r=im.getBoundingClientRect(),srcW=im.naturalWidth,srcH=im.naturalHeight,box=cropRect||{x:0,y:0,w:r.width,h:r.height};if(!r.width||!r.height||!srcW||!srcH)throw Error('Foto konnte nicht geladen werden');const sx=Math.round(box.x/r.width*srcW),sy=Math.round(box.y/r.height*srcH),sw=Math.max(1,Math.round(box.w/r.width*srcW)),sh=Math.max(1,Math.round(box.h/r.height*srcH)),c=document.createElement('canvas');c.width=sw;c.height=sh;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,sw,sh);const data=c.toDataURL('image/jpeg',.86);if(cropTarget==='mhd'){if(dedicatedMhdPhoto){dedicatedMhdPhoto={data,role:'date'};mhdPhotoEpoch++;showDedicatedMhdPhoto();$('mhdPhotoStatus').textContent='Foto zugeschnitten. Datum erneut erkennen oder manuell eingeben.';}$('cropModal').hidden=true;cropIndex=-1;return}const list=cropTarget==='bulk'?bulkPhotos:cropTarget==='intake'?intakePhotos:photoGalleryDraft,p=list[cropIndex],old=p.data;p.data=data;if(cropTarget==='product'&&(photoDraft===old||p.role==='front')){photoDraft=data;$('preview').src=data;$('preview').hidden=false}$('cropModal').hidden=true;cropIndex=-1;if(cropTarget==='bulk'){p.barcode='';try{const id=await window.vachaBarcodeFromPhoto(data);if(id){p.barcode=id;const d=bulkData[p.group]||(bulkData[p.group]={});if(!d.barcode)d.barcode=id}}catch(e){}renderBulk()}else if(cropTarget==='intake'){window.vachaResetIntakeLearning?.();await saveIntakeDraft();renderIntakePhotos();$('intakePhotoStatus').textContent='Listenfoto bearbeitet und auf diesem Gerät gespeichert. Du kannst es jetzt lokal oder mit Gemini lesen.';$('intakeReadPhoto').disabled=!intakePhotos.length;$('intakeReadGemini').disabled=!intakePhotos.length||!navigator.onLine}else drawGallery();msg('Foto bearbeitet und zugeschnitten.')}
 function updateNativeCameraSeries(){const count=photoGalleryDraft.length,button=$('cameraSeriesOpen'),status=$('cameraSeriesNativeStatus');button.disabled=count>=5;button.textContent='📸 Mehrere Fotos nacheinander aufnehmen';status.textContent=count+' von 5 Produktfotos vorhanden.'}
