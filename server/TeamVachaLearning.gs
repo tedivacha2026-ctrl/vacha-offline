@@ -7,7 +7,7 @@
 // Alle Routen nur nach serverseitiger Prüfung des aktiven Mitarbeiters bzw. der Session.
 // learningCapabilities -> tvLearnCapabilities_(); learningArchivePut -> tvLearnArchivePut_(d.sample);
 // learningArchiveList -> tvLearnArchiveList_(d.articleId); learningArchiveGet -> tvLearnArchiveGet_(d.articleId,d.key).
-// learningStatus ausschließlich mit geprüftem Admin-Token. Keine öffentliche Dateifreigabe.
+// learningStatus und learningPhotoDelete ausschließlich mit geprüftem Admin-Token. Keine öffentliche Dateifreigabe.
 // In Script Properties TV_LEARNING_FOLDER_ID setzen; niemals an Browser ausgeben.
 function tvLearnFolder_() {
   const id=PropertiesService.getScriptProperties().getProperty('TV_LEARNING_FOLDER_ID');
@@ -249,4 +249,41 @@ function tvLearnListExamples_(){
     try{const s=JSON.parse(f.getBlob().getDataAsString());if(s.ocrText&&s.correctLabel)rows.push({time:f.getDateCreated().getTime(),ocrText:String(s.ocrText).slice(0,1500),correctLabel:String(s.correctLabel).slice(0,2000)});}catch(e){}
   }
   return rows.sort((a,b)=>b.time-a.time).slice(0,3).map(({ocrText,correctLabel})=>({ocrText,correctLabel}));
+}
+
+
+// Admin-geschütztes Löschen eines Fotos aus Produktbildern, Artikelarchiven und Lernbeispielen.
+function tvLearnPhotoDelete_(raw){
+  const image=raw&&raw.image;
+  if(typeof image!=='string'||image.length>2200000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image))throw Error('Ungültiges Foto');
+  const folder=tvLearnFolder_(),removed={article:0,archive:0,product:0,mhd:0,category:0,list:0};
+  const articleFolders=folder.getFolders();
+  while(articleFolders.hasNext()){
+    const sub=articleFolders.next();if(!/^article-[0-9a-f]{64}$/.test(sub.getName()))continue;
+    const files=sub.getFiles();while(files.hasNext()){
+      const file=files.next();if(!/^[0-9a-f]{64}\.json$/.test(file.getName()))continue;
+      try{if(JSON.parse(file.getBlob().getDataAsString()).image===image){file.setTrashed(true);removed.archive++}}catch(e){}
+    }
+  }
+  const learningFiles=folder.getFiles();let removedProduct=false;
+  while(learningFiles.hasNext()){
+    const file=learningFiles.next(),match=file.getName().match(/^(product|mhd|category|list)-[0-9a-f]{64}\.json$/);if(!match)continue;
+    try{if(JSON.parse(file.getBlob().getDataAsString()).image===image){file.setTrashed(true);removed[match[1]]++;if(match[1]==='product')removedProduct=true}}catch(e){}
+  }
+  const props=PropertiesService.getScriptProperties(),all=props.getProperties(),fileIds=new Set();
+  for(const [key,value] of Object.entries(all)){
+    if(!/^FOTO_(?:VORHER_)?(?:\\d{8,14}|VA-\\d{6,}|IN-[a-f0-9-]{36})$/.test(key)||!value||value==='ONLINE')continue;
+    try{const blob=DriveApp.getFileById(value).getBlob(),data='data:'+blob.getContentType()+';base64,'+Utilities.base64Encode(blob.getBytes());if(data===image){props.deleteProperty(key);fileIds.add(value);removed.article++}}catch(e){}
+  }
+  const remaining=props.getProperties();
+  for(const id of fileIds)if(!Object.values(remaining).includes(id)){try{DriveApp.getFileById(id).setTrashed(true)}catch(e){}}
+  if(removedProduct){
+    const trained=tvLearnTrainProductText();
+    if(trained.status!=='published'){
+      const model={version:'product-text-empty-'+new Date().toISOString(),trainedAt:new Date().toISOString(),examples:0,products:0,validation:{checked:0,correct:0,accuracy:0},items:[]};
+      const existing=folder.getFilesByName('product-text-model.json');
+      if(existing.hasNext())existing.next().setContent(JSON.stringify(model));else folder.createFile('product-text-model.json',JSON.stringify(model),MimeType.PLAIN_TEXT);
+    }
+  }
+  return {deleted:true,count:Object.values(removed).reduce((sum,value)=>sum+value,0),removed};
 }
