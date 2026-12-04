@@ -710,18 +710,21 @@ async function preserveMergedArticleData(source,target,sourceRecord,targetRecord
  await update(n=>{
   n.photos=n.photos||{};
   const currentTarget=n.photos[targetId]||targetRecord||{key:'local-only',data:''},from=n.photos[sourceId]||sourceRecord||{};
-  const targetArchive=dedupeMergePhotos(currentTarget.archive||[],currentTarget.gallery||[],targetShared||[]);
-  const sourceArchive=dedupeMergePhotos(from.archive||[],from.gallery||[],sourceShared||[]);
-  const mergedArchive=dedupeMergePhotos(targetArchive,sourceArchive);
-  const mergedGallery=dedupeMergePhotos(currentTarget.gallery||[],from.gallery||[],sourceShared||[]);
+  const toArchive=dedupeMergePhotos(currentTarget.archive||[],currentTarget.gallery||[],targetShared||[]);
+  const movedArchive=dedupeMergePhotos(from.archive||[],from.gallery||[],sourceShared||[]).map(photo=>({...photo,sharedKey:''}));
+  const mergedArchive=dedupeMergePhotos(toArchive,movedArchive);
+  const movedGallery=dedupeMergePhotos(from.gallery||[],sourceShared||[]).map(photo=>({...photo,sharedKey:''}));
+  const mergedGallery=dedupeMergePhotos(currentTarget.gallery||[],movedGallery);
   let mainData=currentTarget.data||'';
   if(!mainData){mainData=from.data||from.gallery?.find(p=>p.role==='front')?.data||from.archive?.find(p=>p.role==='front')?.data||sourceShared?.find(p=>p.role==='front')?.data||'';if(mainData)uploadMainPhoto=mainData}
-  n.photos[targetId]={...from,...currentTarget,key:currentTarget.key||(mainData&&uploadMainPhoto?'pending':from.key||'local-only'),data:mainData,archive:mergedArchive,gallery:mergedGallery};
+  n.photos[targetId]={...from,...currentTarget,key:uploadMainPhoto?'pending':(currentTarget.key||from.key||'local-only'),data:mainData,archive:mergedArchive,gallery:mergedGallery};
   delete n.photos[sourceId];
   for(const field of ['ownAiExamples','mhdLearningExamples','aiLegacyExamples','learningExamples']){
    if(!Array.isArray(n[field]))continue;
    for(const example of n[field])if(String(example.barcode||'')===String(sourceId)){example.barcode=targetId;example.sharedKey=''}
   }
+  const learningPhotos=dedupeMergePhotos(from.archive||[],from.gallery||[],sourceShared||[]).filter(photo=>photo.role!=='date').map(photo=>({...photo,sharedKey:''}));
+  if(learningPhotos.length)addProductLearning(n,{id:targetId,name:source.name,quantity:source.quantity,unit:source.unit,price:source.price,deposit:source.deposit},learningPhotos,'merged-duplicate');
   const fill=(current,value)=>missing(current)&&!missing(value)?value:current;
   const merged={...target,price:fill(target.price,source.price),deposit:fill(target.deposit,source.deposit)};
   if(missing(target.quantity)&&!missing(source.quantity)){merged.quantity=source.quantity;merged.unit=source.unit||target.unit}
@@ -734,6 +737,7 @@ async function preserveMergedArticleData(source,target,sourceRecord,targetRecord
   n.articleMergeHistory=Array.isArray(n.articleMergeHistory)?n.articleMergeHistory:[];
   n.articleMergeHistory.push({sourceId,sourceName:source.name,targetId,targetName:target.name,price:source.price??'',deposit:source.deposit??'',quantity:source.quantity??'',unit:source.unit||'',mergedAt:new Date().toISOString()});
  });
+ sharedArchiveCache.delete(sourceId);sharedArchiveCache.delete(targetId);
  return {uploadedMainPhoto:!!uploadMainPhoto}
 }
 $('mergeArticles').onclick=act(async()=>{
