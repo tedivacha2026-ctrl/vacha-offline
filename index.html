@@ -699,7 +699,67 @@ window.addEventListener('load',()=>scheduleSavedOcr());
 window.addEventListener('online',()=>{scheduleSavedOcr();const b=$('intakeReadGemini');if(b)b.disabled=!intakePhotos.length});window.addEventListener('offline',()=>{const b=$('intakeReadGemini');if(b)b.disabled=true});
 document.addEventListener('visibilitychange',()=>scheduleSavedOcr());
 
-$('mergeArticles').onclick=act(async()=>{if(!aiAdminAllowed())throw Error('Bitte zuerst als Administrator anmelden.');const sourceId=$('mergeSource').value,targetId=$('mergeTarget').value,source=view().arts.find(a=>a.id===sourceId),target=view().arts.find(a=>a.id===targetId);if(!source||!target)throw Error('Bitte Duplikat und Originalartikel auswählen.');if(sourceId===targetId)throw Error('Duplikat und Original müssen verschieden sein.');const sourceCode=/^\d{8,14}$/.test(articleCode(source.id))?'Barcode '+articleCode(source.id):'ohne echten Barcode (interne Kennung)',sourceMhdCount=view().rows.filter(r=>r.id===source.id).length,targetMhdCount=view().rows.filter(r=>r.id===target.id).length;if(!confirm('Bitte Zuordnung prüfen:\nDuplikat: '+source.name+' · '+sourceCode+' · '+sourceMhdCount+' MHD\nOriginal: '+target.name+' · Barcode '+articleCode(target.id)+' · '+targetMhdCount+' MHD\n\nNur MHD und Verlauf werden übertragen. Die Stammdaten des Originals bleiben erhalten; das Duplikat wird danach entfernt.'))return;const button=$('mergeArticles'),status=$('mergeStatus');button.disabled=true;status.textContent='Artikel und MHD werden zusammengeführt …';try{const result=await api('mergeArticles',{sourceId,targetId,mergeId:uid(),adminToken});status.textContent=result.mhdCount+' MHD-Datensätze zu „'+result.targetName+'“ übertragen. Duplikat „'+result.sourceName+'“ entfernt.';msg('Artikel erfolgreich zusammengeführt.');await sync();renderArticleMergeOptions()}catch(error){status.textContent=String(error.message||error);throw error}finally{button.disabled=false}});
+function dedupeMergePhotos(...groups){
+ const out=[],byData=new Map();
+ for(const photo of groups.flat())if(photo?.data){const old=byData.get(photo.data);if(old){Object.assign(old,photo);continue}const copy={...photo};byData.set(photo.data,copy);out.push(copy)}
+ return out
+}
+async function preserveMergedArticleData(source,target,sourceRecord,targetRecord,sourceShared,targetShared){
+ const targetId=target.id,sourceId=source.id,missing=value=>value===''||value==null;
+ let uploadMainPhoto='';
+ await update(n=>{
+  n.photos=n.photos||{};
+  const currentTarget=n.photos[targetId]||targetRecord||{key:'local-only',data:''},from=n.photos[sourceId]||sourceRecord||{};
+  const targetArchive=dedupeMergePhotos(currentTarget.archive||[],currentTarget.gallery||[],targetShared||[]);
+  const sourceArchive=dedupeMergePhotos(from.archive||[],from.gallery||[],sourceShared||[]);
+  const mergedArchive=dedupeMergePhotos(targetArchive,sourceArchive);
+  const mergedGallery=dedupeMergePhotos(currentTarget.gallery||[],from.gallery||[],sourceShared||[]);
+  let mainData=currentTarget.data||'';
+  if(!mainData){mainData=from.data||from.gallery?.find(p=>p.role==='front')?.data||from.archive?.find(p=>p.role==='front')?.data||sourceShared?.find(p=>p.role==='front')?.data||'';if(mainData)uploadMainPhoto=mainData}
+  n.photos[targetId]={...from,...currentTarget,key:currentTarget.key||(mainData&&uploadMainPhoto?'pending':from.key||'local-only'),data:mainData,archive:mergedArchive,gallery:mergedGallery};
+  delete n.photos[sourceId];
+  for(const field of ['ownAiExamples','mhdLearningExamples','aiLegacyExamples','learningExamples']){
+   if(!Array.isArray(n[field]))continue;
+   for(const example of n[field])if(String(example.barcode||'')===String(sourceId)){example.barcode=targetId;example.sharedKey=''}
+  }
+  const fill=(current,value)=>missing(current)&&!missing(value)?value:current;
+  const merged={...target,price:fill(target.price,source.price),deposit:fill(target.deposit,source.deposit)};
+  if(missing(target.quantity)&&!missing(source.quantity)){merged.quantity=source.quantity;merged.unit=source.unit||target.unit}
+  const changed=['price','deposit','quantity','unit'].some(key=>String(merged[key]??'')!==String(target[key]??''));
+  if(changed){
+   n.articles=(n.articles||[]).map(article=>article.id===targetId?{...article,price:merged.price,deposit:merged.deposit,quantity:merged.quantity,unit:merged.unit}:article);
+   n.queue.push({uid:uid(),type:'adminArticle',localId:targetId,data:{...merged,secondaryBarcode:target.secondaryBarcode||'',mhds:[],who:who()},base:{name:target.name,quantity:target.quantity,unit:target.unit,price:target.price,deposit:target.deposit}})
+  }
+  if(uploadMainPhoto)n.queue.push({uid:uid(),type:'photo',localId:targetId,data:{id:targetId,basePhoto:target.photoKey||'',photo:uploadMainPhoto}})
+  n.articleMergeHistory=Array.isArray(n.articleMergeHistory)?n.articleMergeHistory:[];
+  n.articleMergeHistory.push({sourceId,sourceName:source.name,targetId,targetName:target.name,price:source.price??'',deposit:source.deposit??'',quantity:source.quantity??'',unit:source.unit||'',mergedAt:new Date().toISOString()});
+ });
+ return {uploadedMainPhoto:!!uploadMainPhoto}
+}
+$('mergeArticles').onclick=act(async()=>{
+ if(!aiAdminAllowed())throw Error('Bitte zuerst als Administrator anmelden.');
+ const sourceId=$('mergeSource').value,targetId=$('mergeTarget').value,source=view().arts.find(a=>a.id===sourceId),target=view().arts.find(a=>a.id===targetId);
+ if(!source||!target)throw Error('Bitte Duplikat und Originalartikel auswählen.');
+ if(sourceId===targetId)throw Error('Duplikat und Original müssen verschieden sein.');
+ const sourceRows=view().rows.filter(r=>r.id===sourceId),targetRows=view().rows.filter(r=>r.id===targetId),sourceDates=sourceRows.map(r=>fmt(r.date)+' ('+(r.status||'offen')+')'),targetDates=targetRows.map(r=>fmt(r.date)+' ('+(r.status||'offen')+')'),sourceCode=/^\d{8,14}$/.test(articleCode(source.id))?'Barcode '+articleCode(source.id):'ohne echten Barcode (interne Kennung)',sourcePrice=source.price!==''&&source.price!=null?money(source.price):'kein Preis',targetPrice=target.price!==''&&target.price!=null?money(target.price):'kein Preis';
+ const confirmation='Bitte Zuordnung prüfen:\nDuplikat: '+source.name+' · '+sourceCode+'\nPreis/Inhalt: '+sourcePrice+' · '+(source.quantity!==''&&source.quantity!=null?String(source.quantity).replace('.',',')+' '+(source.unit||''):'Inhalt fehlt')+'\nMHDs werden übertragen: '+(sourceDates.join(', ')||'keine')+'\n\nOriginal: '+target.name+' · Barcode '+articleCode(target.id)+'\nPreis/Inhalt bleibt: '+targetPrice+' · '+(target.quantity!==''&&target.quantity!=null?String(target.quantity).replace('.',',')+' '+(target.unit||''):'Inhalt fehlt')+'\nBisherige MHDs: '+(targetDates.join(', ')||'keine')+'\n\nBilder und Beispiele des Duplikats werden erhalten. Fehlende Stammdaten werden ergänzt; vorhandene Originaldaten bleiben bestehen. Das Duplikat wird danach entfernt.';
+ if(!confirm(confirmation))return;
+ const button=$('mergeArticles'),status=$('mergeStatus');button.disabled=true;status.textContent='Bilder, Beispiele und MHDs werden gesichert und zusammengeführt …';
+ try{
+  const sourceRecord=clone(S.photos[sourceId]||{key:'local-only',data:''}),targetRecord=clone(S.photos[targetId]||{key:'local-only',data:''});
+  let sourceShared=[],targetShared=[];
+  if(navigator.onLine){sourceShared=await loadSharedArticleArchive(sourceId);targetShared=await loadSharedArticleArchive(targetId)}
+  if(source.photoKey&&!sourceRecord.data){const data=await api('photo',{id:sourceId});if(data)sourceRecord.data=data}
+  if(target.photoKey&&!targetRecord.data){const data=await api('photo',{id:targetId});if(data)targetRecord.data=data}
+  const result=await api('mergeArticles',{sourceId,targetId,mergeId:uid(),adminToken});
+  const preserved=await preserveMergedArticleData(source,target,sourceRecord,targetRecord,sourceShared,targetShared);
+  const missingFields=['price','deposit','quantity','unit'].filter(key=>(source[key]!==''&&source[key]!=null)&&(target[key]===''||target[key]==null));
+  status.textContent=result.mhdCount+' MHD-Datensätze übertragen ('+(sourceDates.join(', ')||'keine')+'). '+(missingFields.length?'Fehlende Stammdaten werden ergänzt. ':'')+(preserved.uploadedMainPhoto?'Das Produktfoto wird zum Original übertragen. ':'Fotos und Lernbeispiele wurden übernommen. ')+'Duplikat „'+result.sourceName+'“ entfernt.';
+  msg('Artikel zusammengeführt. Datenabgleich läuft.');
+  await sync();renderArticleMergeOptions();suggestArticleMergeTarget()
+ }catch(error){status.textContent=String(error.message||error);throw error}
+ finally{button.disabled=false}
+});
 (async()=>{try{db=await dbOpen();S=await read();S.intakeDraft=S.intakeDraft&&typeof S.intakeDraft==='object'?S.intakeDraft:{photos:[],text:''};intakePhotos=Array.isArray(S.intakeDraft.photos)?S.intakeDraft.photos.filter(photo=>photo&&typeof photo.data==='string'&&photo.data.startsWith('data:image/')):[];ready=true;scheduleSavedOcr();for(const k of ['url','code','who'])$(k).value=S.config[k]||(k==='url'?'https://script.google.com/macros/s/AKfycbyiRWtgRJWo5F_gMBab2KJuJ6fALukBa0HnPuXgg5XdtzBDTzeo6aYwVCHRLRm6i8ScOw/exec':'');$('setup').open=!employeeSignedIn();$('intakeText').value=String(S.intakeDraft.text||'');renderIntakePhotos();if(intakePhotos.length){$('intakePhotoStatus').textContent='Gespeicherter Entwurf wiederhergestellt · '+intakePhotos.length+' Listenfoto(s). Du kannst weiter bearbeiten oder lesen.';$('intakeReadPhoto').disabled=false;$('intakeReadGemini').disabled=!navigator.onLine}render();updateMhdNotifyUi();if(new URLSearchParams(location.search).get('tab')==='mhd')tab('mhd');if(S.config.mhdNotifications)checkMhdNotifications().catch(()=>{});if(location.protocol==='https:'&&'serviceWorker'in navigator){const swRegistration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{msg('Offline-Installation nicht bestätigt. Browser prüfen.',true);return null});if(swRegistration){swRegistration.update().catch(()=>{});navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='team-vacha-background-sync-needed')sync()});void registerBackgroundQueueSync()}}sync()}catch(e){err(Error('Lokaler Speicher nicht verfügbar: '+e.message));$('save').disabled=true}})();
 </script><script>
 // Galerie und lokale Barcodeerkennung.
