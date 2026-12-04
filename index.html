@@ -709,7 +709,7 @@ async function preserveMergedArticleData(source,target,sourceRecord,targetRecord
  let uploadMainPhoto='';
  await update(n=>{
   n.photos=n.photos||{};
-  const currentTarget=n.photos[targetId]||targetRecord||{key:'local-only',data:''},from=n.photos[sourceId]||sourceRecord||{};
+  const currentTarget={...(targetRecord||{}),...(n.photos[targetId]||{})},from={...(n.photos[sourceId]||{}),...(sourceRecord||{})};currentTarget.data=(n.photos[targetId]?.data||targetRecord?.data||'');from.data=(sourceRecord?.data||n.photos[sourceId]?.data||'');
   const toArchive=dedupeMergePhotos(currentTarget.archive||[],currentTarget.gallery||[],targetShared||[]);
   const movedArchive=dedupeMergePhotos(from.archive||[],from.gallery||[],sourceShared||[]).map(photo=>({...photo,sharedKey:''}));
   const mergedArchive=dedupeMergePhotos(toArchive,movedArchive);
