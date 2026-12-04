@@ -26,15 +26,16 @@ function tvLearnDate_(v) {
   return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===v?v:'';
 }
 function tvLearnUpload_(raw) {
-  if(!raw||!['product','mhd','category'].includes(raw.kind))throw Error('Ungültiger Lernbeispieltyp');
+  if(!raw||!['product','mhd','category','list'].includes(raw.kind))throw Error('Ungültiger Lernbeispieltyp');
   const s={kind:raw.kind};
-  for(const [k,max] of Object.entries({barcode:60,name:150,quantity:40,unit:10,price:40,deposit:40,role:20,correctLabel:50,ocrText:12000,source:50,date:10})){
+  for(const [k,max] of Object.entries({barcode:60,name:150,quantity:40,unit:10,price:40,deposit:40,role:20,correctLabel:12000,ocrText:12000,source:50,date:10})){
     if(raw[k]!=null)s[k]=String(raw[k]).slice(0,max);
   }
   if(!s.name||typeof raw.image!=='string'||raw.image.length>2200000||
     !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(raw.image))throw Error('Lernbild fehlt oder ungültig');
   if(s.kind==='mhd'&&!tvLearnDate_(s.date||''))throw Error('Bestätigtes MHD fehlt');
   if(s.kind==='category'&&!['Beauty_PersonalCare','Food_Snacks','Household_Cleaning','Pet_Food'].includes(s.correctLabel))throw Error('Ungültige Produktgruppe');
+  if(s.kind==='list'&&(!s.ocrText||!s.correctLabel))throw Error('Gelesener und geprüfter Listentext fehlen');
   s.image=raw.image;
   const bytes=Utilities.base64Decode(s.image.split(',')[1]);
   if(bytes.length<4||((bytes[0]+256)%256)!==255||((bytes[1]+256)%256)!==216)throw Error('Ungültiges JPEG');
@@ -122,9 +123,9 @@ function tvLearnModel_(){
   return {version:m?.version||productText?.version||'learning-v1',map:m?.map||{},trainedAt:m?.trainedAt||productText?.trainedAt||'',productText:productText?{version:productText.version,trainedAt:productText.trainedAt,validation:productText.validation,items:productText.items}:null};
 }
 function tvLearnStatus_(){
-  const files=tvLearnFolder_().getFiles(),counts={product:0,mhd:0,category:0,recent:0};
+  const files=tvLearnFolder_().getFiles(),counts={product:0,mhd:0,category:0,list:0,recent:0};
   const since=Date.now()-7*86400000;
-  while(files.hasNext()){const f=files.next(),match=f.getName().match(/^(product|mhd|category)-[0-9a-f]{64}\.json$/);if(!match)continue;
+  while(files.hasNext()){const f=files.next(),match=f.getName().match(/^(product|mhd|category|list)-[0-9a-f]{64}\.json$/);if(!match)continue;
     counts[match[1]]++;if(f.getDateCreated().getTime()>=since)counts.recent++;
   }
   const m=tvLearnReadModel_();
@@ -238,4 +239,14 @@ function tvLearnSetupPrivateFolder(){
   if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Der neue Lernordner ist nicht privat');
   props.setProperty('TV_LEARNING_FOLDER_ID',folder.getId());
   return {ready:true,name:folder.getName(),reused:false};
+}
+
+// Die neuesten geprüften Listenpaare dienen Gemini als Textbeispiele; sie trainieren keine Modellgewichte.
+function tvLearnListExamples_(){
+  const files=tvLearnFolder_().getFiles(),rows=[];
+  while(files.hasNext()){
+    const f=files.next();if(!/^list-[0-9a-f]{64}\.json$/.test(f.getName()))continue;
+    try{const s=JSON.parse(f.getBlob().getDataAsString());if(s.ocrText&&s.correctLabel)rows.push({time:f.getDateCreated().getTime(),ocrText:String(s.ocrText).slice(0,1500),correctLabel:String(s.correctLabel).slice(0,2000)});}catch(e){}
+  }
+  return rows.sort((a,b)=>b.time-a.time).slice(0,3).map(({ocrText,correctLabel})=>({ocrText,correctLabel}));
 }
