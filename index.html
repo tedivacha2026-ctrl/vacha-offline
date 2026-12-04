@@ -298,8 +298,9 @@ function renderMhdPrint(){
  for(const r of rows){
   if(r.active===false||!r.date)continue;
   const a=byId.get(r.id);if(!a)continue;
-  if(!doneFirst.has(r.status)){const price=firstReductionPrice(mhdOriginal(a,r));stages.push({a,r,stage:'1. Reduzierung',due:dueDate(r.date,firstDays),price:price==null?'Preis prüfen':money(price)})}
-  if(r.status!=='redu2'&&firstReductionPrice(mhdOriginal(a,r))!==.2){stages.push({a,r,stage:'2. Reduzierung',due:dueDate(r.date,secondDays),price:money(.2)})}
+  if(days(r.date)<0){stages.push({a,r,stage:'Abgelaufen',due:r.date,price:'–'})}
+  else{if(!doneFirst.has(r.status)){const price=firstReductionPrice(mhdOriginal(a,r));stages.push({a,r,stage:'1. Reduzierung',due:dueDate(r.date,firstDays),price:price==null?'Preis prüfen':money(price)})}
+   if(r.status!=='redu2'&&firstReductionPrice(mhdOriginal(a,r))!==.2){stages.push({a,r,stage:'2. Reduzierung',due:dueDate(r.date,secondDays),price:money(.2)})}}
  }
  stages.sort((x,y)=>x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const host=$('mhdPrintRows');host.replaceChildren();
@@ -309,13 +310,14 @@ function renderMhdPrint(){
  const groups=new Map();for(const x of stages){const k=x.due.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  for(const [k,items] of groups){
   const section=el('div',null,'mhd-print-month'),h=el('h4',new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(k+'-01T00:00:00Z'))),table=el('table',null,'mhd-print-table'),thead=el('thead'),hr=el('tr');
-  for(const title of ['Artikelname','Reduzierung','Termin','Preis','MHD'])hr.append(el('th',title));
+  for(const title of ['Artikelname','Aktion','Termin','Preis','MHD'])hr.append(el('th',title));
   thead.append(hr);const tbody=el('tbody');
   for(const {a,r,stage,due,price} of items){const tr=el('tr');tr.append(el('td',a.name||''),el('td',stage),el('td',fmt(due)+(days(due)<0?' · überfällig':'')),el('td',price),el('td',fmt(r.date)));tbody.append(tr)}
   table.append(thead,tbody);section.append(h,table);host.append(section)
  }
 }
 function uniqueMhdArticleCount(stages){return new Set(stages.map(x=>String(x.a.id||norm(x.a.name)))).size}
+function mhdPrintStageLabel(x){return x.stage==='Abgelaufen'?'Abgelaufen':x.stage+' · '+fmt(x.due)+(days(x.due)<0?' · überfällig':'')}
 function renderMhdReceipt(stages){
  const host=$('mhdReceiptRows');if(!host)return;host.replaceChildren();
  if(!stages.length){host.append(el('small','Keine offenen Reduzierungstermine.'));return}
@@ -326,7 +328,7 @@ function renderMhdReceipt(stages){
   if(key!==month){month=key;host.append(el('h4',new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z')),'mhd-receipt-month'))}
   const item=el('article',null,'mhd-receipt-item'),name=el('div',null,'mhd-receipt-name');
   name.append(el('span','☐','mhd-receipt-check'),el('b',x.a.name||'Artikel'));
-  item.append(name,el('div',x.stage+' · '+fmt(x.due)+(days(x.due)<0?' · überfällig':''),'mhd-receipt-stage'),el('div','Preis: '+x.price,'mhd-receipt-price'),el('div','MHD: '+fmt(x.r.date),'mhd-receipt-mhd'));
+  item.append(name,el('div',mhdPrintStageLabel(x),'mhd-receipt-stage'),el('div','Preis: '+x.price,'mhd-receipt-price'),el('div','MHD: '+fmt(x.r.date),'mhd-receipt-mhd'));
   host.append(item)
  }
 }
@@ -344,7 +346,7 @@ function renderMhdReceipt50(stages){
  if(!stages.length){host.append(el('small','Keine offenen Reduzierungstermine.'));return}
  if(!selectedKeys.length){host.append(el('small','Bitte mindestens einen Monat auswählen.'));return}
  const articleCount=uniqueMhdArticleCount(selectedStages),pages=selectedKeys.map(key=>[key,months.get(key)]);
- pages.forEach(([key,items],index)=>{const page=el('section',null,'mhd50-bon');page.append(el('div','Bon '+(index+1)+' von '+pages.length,'mhd50-bon-title'),el('div','Artikel insgesamt: '+articleCount,'mhd50-total'),el('div',monthLabel(key),'mhd50-month'));for(const x of items){const item=el('article',null,'mhd50-item');item.append(el('div',x.a.name||'Artikel','mhd50-name'),el('div',x.stage+' · '+fmt(x.due)+(days(x.due)<0?' · überfällig':''),'mhd50-stage'),el('div','Preis: '+x.price,'mhd50-price'),el('div','MHD: '+fmt(x.r.date),'mhd50-date'));page.append(item)}host.append(page)});
+ pages.forEach(([key,items],index)=>{const page=el('section',null,'mhd50-bon');page.append(el('div','Bon '+(index+1)+' von '+pages.length,'mhd50-bon-title'),el('div','Artikel insgesamt: '+articleCount,'mhd50-total'),el('div',monthLabel(key),'mhd50-month'));for(const x of items){const item=el('article',null,'mhd50-item');item.append(el('div',x.a.name||'Artikel','mhd50-name'),el('div',mhdPrintStageLabel(x),'mhd50-stage'),el('div','Preis: '+x.price,'mhd50-price'),el('div','MHD: '+fmt(x.r.date),'mhd50-date'));page.append(item)}host.append(page)});
 }
 function openMhdPrint(){tab('mhdPrintPage')}
 function startMhdPrint(receipt,width){document.body.classList.toggle('printingMhdReceipt',!!receipt&&width!==50);document.body.classList.toggle('printingMhdReceipt50',!!receipt&&width===50);document.body.classList.add('printingMhd');const cleanup=()=>document.body.classList.remove('printingMhd','printingMhdReceipt','printingMhdReceipt50');window.addEventListener('afterprint',cleanup,{once:true});window.print();setTimeout(cleanup,8000)}
