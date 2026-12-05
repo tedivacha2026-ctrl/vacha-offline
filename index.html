@@ -315,16 +315,18 @@ function suggestArticleMergeTarget(){
 }
 function renderAiAdmin(){
  const p=$('aiAdminPanel');if(!p)return;
- const active=aiAdminAllowed(),eligible=employeeSignedIn()&&S.config.who==='Teamleitung';
- p.hidden=!eligible;
+ const active=aiAdminAllowed(),signedIn=employeeSignedIn();
+ p.hidden=!signedIn;
  const summary=p.querySelector('summary'),notice=$('aiLearningMergeHint');
  if(!active){
   p.open=false;
+  for(const child of p.children)if(child!==summary&&child!==notice)child.hidden=true;
   if(summary)summary.textContent='🧠 Team Vacha KI · Admin-PIN erforderlich';
   if(notice){notice.replaceChildren(document.createTextNode('Der Admin-Modus ist abgelaufen oder noch nicht angemeldet. Die Mitarbeiteranmeldung bleibt bestehen. '),btn('Zum Admin-PIN',()=>{for(let d=$('adminPin')?.closest('details');d;d=d.parentElement?.closest('details'))d.open=true;$('adminPin')?.scrollIntoView({block:'center'});$('adminPin')?.focus({preventScroll:true})},'secondary'))}
   return
  }
  if(summary)summary.textContent='🧠 Team Vacha KI · Administrator';
+ for(const child of p.children)child.hidden=false;
  if(notice)notice.textContent='Lernbeispiele dieses Geräts werden nach erfolgreichem Abgleich im gemeinsamen Lernspeicher zusammengeführt. Die gemeinsame Ablage ist privat.';
 const prod=Array.isArray(S.ownAiExamples)?S.ownAiExamples:[],mhd=Array.isArray(S.mhdLearningExamples)?S.mhdLearningExamples:[],legacy=aiLegacyRead(S),all=[...prod,...mhd,...legacy],items=new Set(all.map(x=>String(x.barcode||'').trim()||String(x.name||'').trim().toLowerCase()).filter(Boolean)),times=all.map(x=>Date.parse(x.createdAt)).filter(Number.isFinite),count=n=>Number(n).toLocaleString('de-DE');const catalog=S.aiStockCatalog||[];$('aiMetricCatalog').textContent=count(catalog.length);$('aiMetricCatalogDates').textContent=count(catalog.reduce((sum,a)=>sum+(a.dates||[]).length,0));$('aiImportStock').disabled=aiStockBusy;$('aiImportStock').textContent=aiStockBusy?'Lernbestand wird übernommen …':'Bestehenden Lernbestand übernehmen';$('aiMetricLegacy').textContent=count(legacy.length);$('aiMetricProducts').textContent=count(prod.length);$('aiMetricMhd').textContent=count(mhd.length);$('aiMetricItems').textContent=count(items.size);$('aiMetricOcr').textContent=count(all.filter(x=>String(x.ocrText||'').trim()).length);$('aiMetricRecent').textContent=count(times.filter(t=>t>=Date.now()-7*86400000&&t<=Date.now()).length);$('aiMetricTotal').textContent=count(all.length);$('aiMetricLatest').textContent=times.length?new Date(times.reduce((a,b)=>Math.max(a,b),0)).toLocaleString('de-DE'):'Noch keine';$('aiLearningExport').disabled=!all.length&&!catalog.length;renderAiVisualQueue(prod,legacy);renderArticleMergeOptions();suggestArticleMergeTarget();void loadSharedLearningStatus()}
 let sharedLearningStatusLoading=false,sharedLearningStatusLoadedAt=0;
