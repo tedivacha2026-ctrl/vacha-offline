@@ -379,10 +379,18 @@ function renderMhdPrint(){
  }
  stages.sort((x,y)=>x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const host=$('mhdPrintRows');host.replaceChildren();
- $('mhdPrintDate').textContent='Erstellt am '+new Intl.DateTimeFormat('de-DE').format(new Date())+' · Artikel insgesamt: '+uniqueMhdArticleCount(stages);
+ const expiredStages=stages.filter(x=>x.stage==='Abgelaufen'),upcomingStages=stages.filter(x=>x.stage!=='Abgelaufen');
+ $('mhdPrintDate').textContent='Erstellt am '+new Intl.DateTimeFormat('de-DE').format(new Date())+' · Artikel insgesamt: '+uniqueMhdArticleCount(stages)+' · Abgelaufen: '+uniqueMhdArticleCount(expiredStages);
  renderMhdReceipt(stages);renderMhdReceipt50(stages);
  if(!stages.length){host.append(el('small','Keine offenen Reduzierungstermine.'));return}
- const groups=new Map();for(const x of stages){const k=x.due.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ if(expiredStages.length){
+  const section=el('div',null,'mhd-print-month mhd-expired-print'),h=el('h4','Abgelaufene Produkte ('+uniqueMhdArticleCount(expiredStages)+')'),table=el('table',null,'mhd-print-table'),thead=el('thead'),hr=el('tr');
+  for(const title of ['Artikelname','Aktion','Termin','Preis','MHD'])hr.append(el('th',title));
+  thead.append(hr);const tbody=el('tbody');
+  for(const {a,r,price} of expiredStages){const tr=el('tr');tr.append(el('td',a.name||''),el('td','Abgelaufen'),el('td','sofort'),el('td',price),el('td',fmt(r.date)));tbody.append(tr)}
+  table.append(thead,tbody);section.append(h,table);host.append(section)
+ }
+ const groups=new Map();for(const x of upcomingStages){const k=x.due.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  for(const [k,items] of groups){
   const section=el('div',null,'mhd-print-month'),h=el('h4',new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(k+'-01T00:00:00Z'))),table=el('table',null,'mhd-print-table'),thead=el('thead'),hr=el('tr');
   for(const title of ['Artikelname','Aktion','Termin','Preis','MHD'])hr.append(el('th',title));
