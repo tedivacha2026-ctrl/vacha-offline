@@ -319,10 +319,10 @@ function renderAiAdmin(){
  p.hidden=!signedIn;
  const summary=p.querySelector('summary'),notice=$('aiLearningMergeHint');
  if(!active){
-  p.open=false;
+  p.open=true;
   for(const child of p.children)if(child!==summary&&child!==notice)child.hidden=true;
-  if(summary)summary.textContent='🧠 Team Vacha KI · Admin-PIN erforderlich';
-  if(notice){notice.replaceChildren(document.createTextNode('Der Admin-Modus ist abgelaufen oder noch nicht angemeldet. Die Mitarbeiteranmeldung bleibt bestehen. '),btn('Zum Admin-PIN',()=>{for(let d=$('adminPin')?.closest('details');d;d=d.parentElement?.closest('details'))d.open=true;$('adminPin')?.scrollIntoView({block:'center'});$('adminPin')?.focus({preventScroll:true})},'secondary'))}
+  if(summary)summary.textContent='🧠 KI-Produktbilder · Admin-PIN erforderlich';
+  if(notice){notice.replaceChildren(document.createTextNode('Die Teamleitungs-Anmeldung ist aktiv, aber der separate KI-Admin-PIN ist abgelaufen oder noch nicht eingegeben. Die Produktbilder und Zuordnungen bleiben gespeichert und werden nach der Admin-Anmeldung wieder angezeigt. '),btn('KI-Admin-PIN eingeben',()=>{for(let d=$('adminPin')?.closest('details');d;d=d.parentElement?.closest('details'))d.open=true;$('adminPin')?.scrollIntoView({block:'center'});$('adminPin')?.focus({preventScroll:true})},'secondary'))}
   return
  }
  if(summary)summary.textContent='🧠 Team Vacha KI · Administrator';
