@@ -369,13 +369,16 @@ function tab(t){if(!employeeSignedIn())return;if(t!=='mhd')mhdSelected.clear();f
 let mhd50SelectedMonths=null;
 function renderMhdPrint(){
  const {arts,rows}=view(),byId=new Map(arts.map(a=>[a.id,a])),firstDays=Math.max(0,Number(S.fristen?.first??30)),secondDays=Math.max(0,Number(S.fristen?.second??14)),doneFirst=new Set(['redu1','redu2','reduziert']),stages=[];
- const dueDate=(iso,daysBefore)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-daysBefore);return d.toISOString().slice(0,10)};
+ const dueDate=(iso,daysBefore)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-daysBefore);return d.toISOString().slice(0,10)},addDays=(iso,count)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+count);return d.toISOString().slice(0,10)};
  for(const r of rows){
   if(r.active===false||!r.date)continue;
   const a=byId.get(r.id);if(!a)continue;
   if(days(r.date)<0){stages.push({a,r,stage:'Abgelaufen',due:r.date,price:'–'})}
-  else{if(!doneFirst.has(r.status)){const price=firstReductionPrice(mhdOriginal(a,r));stages.push({a,r,stage:'1. Reduzierung',due:dueDate(r.date,firstDays),price:price==null?'Preis prüfen':money(price)})}
-   if(r.status!=='redu2'&&firstReductionPrice(mhdOriginal(a,r))!==.2){stages.push({a,r,stage:'2. Reduzierung',due:dueDate(r.date,secondDays),price:money(.2)})}}
+  else{
+   const firstPrice=firstReductionPrice(mhdOriginal(a,r)),firstDue=dueDate(r.date,firstDays),directSecond=firstPrice!==.2&&days(firstDue)<=-14;
+   if(!doneFirst.has(r.status)&&!directSecond)stages.push({a,r,stage:'1. Reduzierung',due:firstDue,price:firstPrice==null?'Preis prüfen':money(firstPrice)});
+   if(r.status!=='redu2'&&firstPrice!==.2)stages.push({a,r,stage:'2. Reduzierung',due:directSecond?addDays(firstDue,14):dueDate(r.date,secondDays),price:money(.2)})
+  }
  }
  stages.sort((x,y)=>x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const host=$('mhdPrintRows');host.replaceChildren();
