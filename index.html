@@ -249,7 +249,41 @@ async function aiImportLearningFile(input){
  }finally{input.value=''}
 }
 const aiVisualSuggestionCache=new Map();
-function renderAiVisualQueue(products,legacy){const host=$('aiVisualQueue');if(!host)return;const labelled=new Set(legacy.map(x=>x.photo)),pending=products.filter(x=>aiStockImage(x.image)&&!labelled.has(x.image)).slice(-12).reverse(),signature=pending.map(x=>String(x.id||'')+'|'+String(x.barcode||'')+'|'+String(x.image||'').length+'|'+String(x.name||'')).join('::');if(host.dataset.queueSignature===signature)return;host.dataset.queueSignature=signature;host.replaceChildren();if(!pending.length){host.append(el('small','Keine unbeschrifteten Produktbilder vorhanden.'));return}for(const sample of pending){const card=el('div',null,'entry'),row=el('div',null,'resultrow'),thumb=el('img');thumb.src=sample.image;thumb.alt='Produktfoto '+(sample.name||'ohne Namen');thumb.style.width='72px';thumb.style.height='72px';thumb.style.objectFit='cover';const info=el('div',null,'resultinfo');info.append(el('b',sample.name||'Unbenannter Artikel'),el('small',sample.barcode||''));row.append(thumb,info);const select=el('select');select.append(el('option','KI-Vorschlag wird berechnet …'));select.options[0].value='';for(const [value,title] of [['Beauty_PersonalCare','Pflege / Kosmetik'],['Food_Snacks','Lebensmittel / Snacks'],['Household_Cleaning','Wasch- und Reinigungsmittel'],['Pet_Food','Tierfutter']]){const option=el('option',title);option.value=value;select.append(option)}const status=el('small','Die vorhandene Bild-KI schlägt eine Gruppe vor. Bitte das Foto prüfen.');let manuallyChanged=false;select.onchange=()=>{manuallyChanged=true;status.textContent='Ausgewählt: '+select.options[select.selectedIndex]?.text+'. Tippe danach auf „Kategorie bestätigen“.'};const confirmButton=btn('Kategorie bestätigen',act(async()=>{if(!aiAdminAllowed())throw Error('Administratoranmeldung abgelaufen.');if(!select.value)throw Error('Bitte warten, bis der KI-Vorschlag erscheint, oder die Gruppe auswählen.');await update(n=>{const current=aiLegacyRead(n);if(current.some(x=>x.photo===sample.image))return;current.push({id:uid(),createdAt:new Date().toISOString(),correctLabel:select.value,predictedLabel:'',confidence:null,photo:sample.image,barcode:sample.barcode||'',name:sample.name||'',source:'admin-confirmed-product-photo'});n.aiLegacyExamples=current});renderAiAdmin();$('aiLegacyStatus').textContent='Bestätigte Produktgruppe als Bild-KI-Lernbeispiel gespeichert.'}), 'secondary');card.append(row,status,select,confirmButton);host.append(card);let prediction=aiVisualSuggestionCache.get(sample.image);if(!prediction){prediction=window.vachaClassifyProductPhotos?window.vachaClassifyProductPhotos([{data:sample.image,role:sample.role||'front'}]).catch(()=>null):Promise.resolve(null);aiVisualSuggestionCache.set(sample.image,prediction)}prediction.then(result=>{if(!card.isConnected)return;if(result){if(!manuallyChanged)select.value=result.label;status.textContent='KI-Vorschlag: '+result.name+' ('+Math.round(result.confidence*100)+' %). Bitte prüfen und bei Bedarf ändern.';confirmButton.textContent='KI-Vorschlag prüfen & bestätigen'}else{select.options[0].textContent='Produktgruppe auswählen';status.textContent='Kein KI-Vorschlag verfügbar. Bitte die Gruppe selbst auswählen.'}})}}
+function renderAiVisualQueue(products,legacy){
+ const host=$('aiVisualQueue');if(!host)return;
+ const labelled=new Set(legacy.map(x=>x.photo).filter(Boolean)),candidates=[],seen=new Set(),articles=new Map((S.articles||[]).map(a=>[String(a.id),a]));
+ const add=sample=>{if(!sample||!aiStockImage(sample.image)||labelled.has(sample.image)||seen.has(sample.image))return;seen.add(sample.image);candidates.push({...sample,name:sample.name||articles.get(String(sample.barcode||''))?.name||'Unbenannter Artikel',barcode:String(sample.barcode||''),role:sample.role||'front'})};
+ for(const sample of products)add(sample);
+ for(const [id,record] of Object.entries(S.photos||{})){
+  const article=articles.get(String(id));if(!article)continue;
+  if(record?.data)add({id:'photo-'+id,barcode:id,name:article.name,image:record.data,role:'front'});
+  for(const photo of [...(record?.gallery||[]),...(record?.archive||[])]){
+   if(photo?.role==='date')continue;
+   add({id:'photo-'+id+'-'+(photo?.name||''),barcode:id,name:article.name,image:photo?.data,role:photo?.role||'front'});
+  }
+ }
+ const signature=candidates.map(x=>String(x.id||'')+'|'+x.barcode+'|'+x.image.length+'|'+x.name).join('::');
+ if(host.dataset.queueSignature===signature)return;host.dataset.queueSignature=signature;host.replaceChildren();
+ if(!candidates.length){host.append(el('small','Keine unbeschrifteten Produktbilder gefunden. Es werden lokale KI-Beispiele und gespeicherte Artikel-Produktfotos durchsucht. Für noch nicht geladene Serverfotos oben „Bestehenden Lernbestand übernehmen“ antippen.'));return}
+ host.append(el('small',candidates.length+' unbeschriftete Produktbilder gefunden'+(candidates.length>24?' · zeige die neuesten 24':'')));
+ for(const sample of candidates.slice(-24).reverse()){
+  const card=el('div',null,'entry'),row=el('div',null,'resultrow'),thumb=el('img');thumb.src=sample.image;thumb.alt='Produktfoto '+sample.name;thumb.style.width='72px';thumb.style.height='72px';thumb.style.objectFit='cover';
+  const info=el('div',null,'resultinfo');info.append(el('b',sample.name),el('small',sample.barcode));row.append(thumb,info);
+  const select=el('select');select.append(el('option','KI-Vorschlag wird berechnet …'));select.options[0].value='';
+  for(const [value,title] of [['Beauty_PersonalCare','Pflege / Kosmetik'],['Food_Snacks','Lebensmittel / Snacks'],['Household_Cleaning','Wasch- und Reinigungsmittel'],['Pet_Food','Tierfutter']]){const option=el('option',title);option.value=value;select.append(option)}
+  const status=el('small','Die vorhandene Bild-KI schlägt eine Gruppe vor. Bitte das Foto prüfen.');let manuallyChanged=false;
+  select.onchange=()=>{manuallyChanged=true;status.textContent='Ausgewählt: '+select.options[select.selectedIndex]?.text+'. Tippe danach auf „Kategorie bestätigen“.'};
+  const confirmButton=btn('Kategorie bestätigen',act(async()=>{
+   if(!aiAdminAllowed())throw Error('Administratoranmeldung abgelaufen.');
+   if(!select.value)throw Error('Bitte warten, bis der KI-Vorschlag erscheint, oder die Gruppe auswählen.');
+   await update(n=>{const current=aiLegacyRead(n);if(current.some(x=>x.photo===sample.image))return;current.push({id:uid(),createdAt:new Date().toISOString(),correctLabel:select.value,predictedLabel:'',confidence:null,photo:sample.image,barcode:sample.barcode||'',name:sample.name||'',source:'admin-confirmed-product-photo'});n.aiLegacyExamples=current});
+   renderAiAdmin();$('aiLegacyStatus').textContent='Bestätigte Produktgruppe als Bild-KI-Lernbeispiel gespeichert.'
+  }),'secondary');
+  card.append(row,status,select,confirmButton);host.append(card);
+  let prediction=aiVisualSuggestionCache.get(sample.image);if(!prediction){prediction=window.vachaClassifyProductPhotos?window.vachaClassifyProductPhotos([{data:sample.image,role:sample.role||'front'}]).catch(()=>null):Promise.resolve(null);aiVisualSuggestionCache.set(sample.image,prediction)}
+  prediction.then(result=>{if(!card.isConnected)return;if(result){if(!manuallyChanged)select.value=result.label;status.textContent='KI-Vorschlag: '+result.name+' ('+Math.round(result.confidence*100)+' %). Bitte prüfen und bei Bedarf ändern.';confirmButton.textContent='KI-Vorschlag prüfen & bestätigen'}else{select.options[0].textContent='Produktgruppe auswählen';status.textContent='Kein KI-Vorschlag verfügbar. Bitte die Gruppe selbst auswählen.'}})
+ }
+}
 
 function renderMergeSelectedSummary(){
  const arts=view().arts,source=arts.find(a=>a.id===$('mergeSource')?.value),target=arts.find(a=>a.id===$('mergeTarget')?.value),sourceHost=$('mergeSelectedDuplicate'),targetHost=$('mergeSelectedOriginal'),button=$('mergeArticles');
