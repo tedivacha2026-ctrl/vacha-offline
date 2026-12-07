@@ -415,7 +415,7 @@ function renderMhdPrint(){
    if(r.status!=='redu2'&&firstPrice!==.2)stages.push({a,r,stage:'2. Reduzierung',due:directSecond?addDays(firstDue,14):dueDate(r.date,secondDays),price:money(.2)})
   }
  }
- stages.sort((x,y)=>x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
+ stages.sort((x,y)=>x.r.date.localeCompare(y.r.date)||x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const host=$('mhdPrintRows');host.replaceChildren();
  const expiredStages=stages.filter(x=>x.stage==='Abgelaufen'),upcomingStages=stages.filter(x=>x.stage!=='Abgelaufen');
  $('mhdPrintDate').textContent='Erstellt am '+new Intl.DateTimeFormat('de-DE').format(new Date())+' · Artikel insgesamt: '+uniqueMhdArticleCount(stages)+' · Abgelaufen: '+uniqueMhdArticleCount(expiredStages);
