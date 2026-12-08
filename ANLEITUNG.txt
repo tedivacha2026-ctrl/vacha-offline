@@ -14,9 +14,10 @@ Lokale Erkennung und Gemini
 - Die bestätigte Artikelliste verbessert künftige Vorschläge. Das Bildmodell wird durch neue Fotos nicht automatisch neu trainiert; dafür muss ein neuer Trainingslauf erstellt werden.
 
 Etikett und Druck
-- Die Artikelmaske zeigt eine 60 × 40 mm Vorschau mit Produktname, Packungsinhalt, Verkaufspreis, Pfand, separat bezeichnetem Grundpreis und EAN/UPC-Barcode.
-- „An NIIMBOT-App / Android weitergeben“ übergibt ein PNG an die Android-Freigabe. „Über Android drucken“ öffnet den Systemdruckdialog.
-- Eine direkte Bluetooth-Ansteuerung innerhalb dieser HTML-App ist nicht eingebaut. Dafür wird das zum Druckermodell passende NIIMBOT-Entwickler-SDK benötigt.
+- Die Artikelmaske bietet PT390-Etiketten in 80 × 40 mm sowie ein kompaktes 60 × 40-mm-Format. Das Etikett enthält Name, Inhalt, Verkaufspreis, Pfand, Grundpreis und Barcode.
+- „An Druck-App weitergeben“ gibt das Etikett als PNG über die Android-Freigabe weiter. Eleph-label kann über „Fotodruck/Photo printing“ Bilddateien drucken; TiMini Print ist eine Alternative.
+- In Eleph-label den Bluetooth-Drucker QR380A-027BBC verbinden. Für die erste Ausgabe einen Testdruck machen und Papierbreite bzw. Bildanpassung in der Druck-App prüfen.
+- „Über Android-Systemdruck“ bleibt verfügbar, wenn ein Android-Druckdienst für den Drucker eingerichtet ist. Eine direkte Bluetooth-Ansteuerung aus der HTML-App ist nicht eingebaut.
 
 Installation / Aktualisierung
 1. Das aktualisierte OfflineSync.gs aus der bereitgestellten Datei in das bestehende Apps-Script-Projekt übernehmen. Code.gs und Index.html im Apps-Script-Projekt beibehalten.
