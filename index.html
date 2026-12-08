@@ -272,7 +272,7 @@ function renderAiVisualQueue(products,legacy){
   const info=el('div',null,'resultinfo');info.append(el('b',sample.name),el('small',sample.barcode));row.append(thumb,info);
   const select=el('select');select.append(el('option','KI-Vorschlag wird berechnet …'));select.options[0].value='';
   for(const [value,title] of [['Beauty_PersonalCare','Pflege / Kosmetik'],['Food_Snacks','Lebensmittel / Snacks'],['Household_Cleaning','Wasch- und Reinigungsmittel'],['Pet_Food','Tierfutter']]){const option=el('option',title);option.value=value;select.append(option)}
-  const status=el('small','Die vorhandene Bild-KI schlägt eine Gruppe vor. Bitte das Foto prüfen.');let manuallyChanged=false;
+  const status=el('small','Lokale Bild-KI wird gestartet …');let manuallyChanged=false;
   select.onchange=()=>{manuallyChanged=true;status.textContent='Ausgewählt: '+select.options[select.selectedIndex]?.text+'. Tippe danach auf „Kategorie bestätigen“.'};
   const confirmButton=btn('Kategorie bestätigen',act(async()=>{
    if(!aiAdminAllowed())throw Error('Administratoranmeldung abgelaufen.');
@@ -280,9 +280,10 @@ function renderAiVisualQueue(products,legacy){
    await update(n=>{const current=aiLegacyRead(n);if(current.some(x=>x.photo===sample.image))return;current.push({id:uid(),createdAt:new Date().toISOString(),correctLabel:select.value,predictedLabel:'',confidence:null,photo:sample.image,barcode:sample.barcode||'',name:sample.name||'',source:'admin-confirmed-product-photo'});n.aiLegacyExamples=current});
    renderAiAdmin();$('aiLegacyStatus').textContent='Bestätigte Produktgruppe als Bild-KI-Lernbeispiel gespeichert.'
   }),'secondary');
-  card.append(row,status,select,confirmButton);host.append(card);
-  let prediction=aiVisualSuggestionCache.get(sample.image);if(!prediction){prediction=window.vachaClassifyProductPhotos?window.vachaClassifyProductPhotos([{data:sample.image,role:sample.role||'front'}]).catch(()=>null):Promise.resolve(null);aiVisualSuggestionCache.set(sample.image,prediction)}
-  prediction.then(result=>{if(!card.isConnected)return;if(result){if(!manuallyChanged)select.value=result.label;status.textContent='KI-Vorschlag: '+result.name+' ('+Math.round(result.confidence*100)+' %). Bitte prüfen und bei Bedarf ändern.';confirmButton.textContent='KI-Vorschlag prüfen & bestätigen'}else{select.options[0].textContent='Produktgruppe auswählen';status.textContent='Kein KI-Vorschlag verfügbar. Bitte die Gruppe selbst auswählen.'}})
+  const retryButton=btn('KI-Erkennung erneut versuchen',act(async()=>{aiVisualSuggestionCache.delete(sample.image);await predictVisual()}),'secondary');retryButton.hidden=true;
+  card.append(row,status,select,retryButton,confirmButton);host.append(card);
+  async function predictVisual(){retryButton.hidden=true;retryButton.disabled=true;select.options[0].textContent='KI-Vorschlag wird berechnet …';status.textContent='Lokale Bild-KI wird gestartet …';let prediction=aiVisualSuggestionCache.get(sample.image);if(!prediction){prediction=window.vachaClassifyProductPhotos?window.vachaClassifyProductPhotos([{data:sample.image,role:sample.role||'front'}]).then(result=>({result})).catch(error=>({error:String(error?.message||error).slice(0,240)})):Promise.resolve({error:'Das lokale Bild-KI-Modul ist nicht geladen.'});aiVisualSuggestionCache.set(sample.image,prediction)}try{const outcome=await prediction;if(!card.isConnected)return;if(outcome?.result){const result=outcome.result;if(!manuallyChanged)select.value=result.label;status.textContent='KI-Vorschlag: '+result.name+' ('+Math.round(result.confidence*100)+' %). Bitte prüfen und bei Bedarf ändern.';confirmButton.textContent='KI-Vorschlag prüfen & bestätigen'}else{select.options[0].textContent='Produktgruppe auswählen';status.textContent='KI-Erkennung fehlgeschlagen: '+(outcome?.error||'Unbekannter Fehler')+' Du kannst die Gruppe manuell auswählen.';retryButton.hidden=false}}finally{retryButton.disabled=false}}
+  void predictVisual()
  }
 }
 
