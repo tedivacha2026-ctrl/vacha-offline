@@ -417,7 +417,7 @@ function renderMhdPrint(){
    if(r.status!=='redu2'&&firstPrice!==.2)stages.push({a,r,stage:'2. Reduzierung',due:directSecond?addDays(firstDue,14):dueDate(r.date,secondDays),price:money(.2)})
   }
  }
- stages.sort((x,y)=>x.r.date.localeCompare(y.r.date)||x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
+ stages.sort((x,y)=>x.r.date.slice(0,7).localeCompare(y.r.date.slice(0,7))||x.due.localeCompare(y.due)||x.r.date.localeCompare(y.r.date)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const monthKeys=[...new Set(stages.map(x=>x.r.date.slice(0,7)))].sort(),options=$('mhdMonthOptions'),status=$('mhdMonthStatus'),monthLabel=key=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
  if(mhdPrintSelectedMonths!==null)mhdPrintSelectedMonths=new Set([...mhdPrintSelectedMonths].filter(key=>monthKeys.includes(key)));
  options.replaceChildren();
