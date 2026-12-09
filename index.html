@@ -128,7 +128,7 @@ function refreshMhdBatch(){
   $('mhdBatch'+suffix).hidden=!mhdMulti;
   $('mhdSelected'+suffix).textContent=count+' von '+mhdVisible.size+' passenden MHD ausgewählt';
   $('mhdAction'+suffix).value=mhdBatchAction;
-  $('mhdAction'+suffix).hidden=mhdCategory!=='all';$('mhdActionLabel'+suffix).hidden=mhdCategory!=='all';$('mhdAction'+suffix).disabled=mhdBatchBusy;
+  $('mhdAction'+suffix).hidden=false;$('mhdActionLabel'+suffix).hidden=false;$('mhdAction'+suffix).disabled=mhdBatchBusy;
   $('mhdAll'+suffix).disabled=mhdBatchBusy||!mhdVisible.size;
   $('mhdNone'+suffix).disabled=mhdBatchBusy||!count;
   $('mhdApply'+suffix).disabled=mhdBatchBusy||syncing||!valid.length;
