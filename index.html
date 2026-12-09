@@ -70,7 +70,7 @@ function renderArticleResults(v){
   const actor=[a.who,a.createdBy,a.updatedBy,a.lastModifiedBy].find(v=>typeof v==='string'&&v.trim());
   if(actor)info.append(el('small','Erfasst/bearbeitet von: '+actor.trim()));
   line.append(thumb,info);x.append(line,btn('Öffnen',()=>open(a)));if(missing.length)addMhdQuickArticleData(x,a);x.append(btn('🏷️ Etikett öffnen',()=>openArticleLabel(a)));
-  if(!pending(a.id)){const input=el('input');input.type='file';input.accept='image/*';input.hidden=true;input.onchange=act(async()=>{const f=input.files?.[0];if(f)await quickAddArticlePhoto(a,f);input.value=''});x.append(input,btn(cached?.data||a.photoKey?'🖼️ Produktfoto ersetzen':'🖼️ Produktfoto schnell hinzufügen',()=>input.click(),'secondary'))}
+  if(!pending(a.id)&&(!cached?.data&&!a.photoKey||adminToken)){const input=el('input');input.type='file';input.accept='image/*';input.hidden=true;input.onchange=act(async()=>{const f=input.files?.[0];if(f)await quickAddArticlePhoto(a,f);input.value=''});x.append(input,btn(cached?.data||a.photoKey?'🖼️ Produktfoto ersetzen':'🖼️ Produktfoto schnell hinzufügen',()=>input.click(),'secondary'))}
   host.append(x)
  }
  if(!hits.length)host.append(el('small',filter==='missing'?'Alle Artikel haben Preis, Inhalt und Einheit.':'Keine Artikel gefunden.'));
