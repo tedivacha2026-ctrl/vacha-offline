@@ -141,7 +141,7 @@ $('mhdMultiToggle').onclick=()=>{if(mhdBatchBusy||mhdCategory!=='all')return;mhd
 for(const suffix of ['Top','Bottom']){
  $('mhdAll'+suffix).onclick=()=>{for(const key of mhdVisible.keys())mhdSelected.add(key);refreshMhdBatch()};
  $('mhdNone'+suffix).onclick=()=>{mhdSelected.clear();refreshMhdBatch()};
- $('mhdAction'+suffix).onchange=()=>{if(mhdBatchBusy||mhdCategory!=='all')return;mhdBatchAction=$('mhdAction'+suffix).value;mhdSelected.clear();render()};
+ $('mhdAction'+suffix).onchange=()=>{if(mhdBatchBusy)return;mhdBatchAction=$('mhdAction'+suffix).value;refreshMhdBatch()};
  $('mhdApply'+suffix).onclick=act(saveMhdBatch);
 }
 async function saveMhdBatch(){
