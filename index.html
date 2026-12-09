@@ -417,7 +417,7 @@ function renderMhdPrint(){
    if(r.status!=='redu2'&&firstPrice!==.2)stages.push({a,r,stage:'2. Reduzierung',due:directSecond?addDays(firstDue,14):dueDate(r.date,secondDays),price:money(.2)})
   }
  }
- stages.sort((x,y)=>x.r.date.slice(0,7).localeCompare(y.r.date.slice(0,7))||x.due.localeCompare(y.due)||x.r.date.localeCompare(y.r.date)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
+ stages.sort((x,y)=>x.due.localeCompare(y.due)||x.r.date.localeCompare(y.r.date)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
  const monthKeys=[...new Set(stages.map(x=>x.r.date.slice(0,7)))].sort(),options=$('mhdMonthOptions'),status=$('mhdMonthStatus'),monthLabel=key=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
  if(mhdPrintSelectedMonths!==null)mhdPrintSelectedMonths=new Set([...mhdPrintSelectedMonths].filter(key=>monthKeys.includes(key)));
  options.replaceChildren();
@@ -436,9 +436,9 @@ function renderMhdPrint(){
   for(const {a,r,price} of expiredStages){const tr=el('tr');tr.append(el('td',a.name||''),pdfBarcode(a),el('td',money(mhdOriginal(a,r))),el('td','Abgelaufen'),el('td','sofort'),el('td',price),el('td',fmt(r.date)));tbody.append(tr)}
   table.append(thead,tbody);section.append(h,table);host.append(section)
  }
- const groups=new Map();for(const x of upcomingStages){const k=x.r.date.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ const groups=new Map();for(const x of upcomingStages){const k=x.due.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  for(const [k,items] of groups){
-  const section=el('div',null,'mhd-print-month'),h=el('h4',monthLabel(k)),table=el('table',null,'mhd-print-table'),thead=el('thead'),hr=el('tr');
+  const section=el('div',null,'mhd-print-month'),h=el('h4','Termine: '+monthLabel(k)),table=el('table',null,'mhd-print-table'),thead=el('thead'),hr=el('tr');
   for(const title of ['Artikelname','Barcode','Originalpreis','Aktion','Termin','Preis','MHD'])hr.append(el('th',title));
   thead.append(hr);const tbody=el('tbody');
   for(const {a,r,stage,due,price} of items){const tr=el('tr');tr.append(el('td',a.name||''),pdfBarcode(a),el('td',money(mhdOriginal(a,r))),el('td',stage),el('td',fmt(due)+(days(due)<0?' · überfällig':'')),el('td',price),el('td',fmt(r.date)));tbody.append(tr)}
@@ -453,8 +453,8 @@ function renderMhdReceipt(stages){
  host.append(el('div','Artikel insgesamt: '+uniqueMhdArticleCount(stages),'mhd-receipt-total'));
  let month='';
  for(const x of stages){
-  const key=x.r.date.slice(0,7);
-  if(key!==month){month=key;host.append(el('h4',new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z')),'mhd-receipt-month'))}
+  const key=x.due.slice(0,7);
+  if(key!==month){month=key;host.append(el('h4','Termine: '+new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z')),'mhd-receipt-month'))}
   const item=el('article',null,'mhd-receipt-item'),name=el('div',null,'mhd-receipt-name');
   name.append(el('span','☐','mhd-receipt-check'),el('b',x.a.name||'Artikel'));
   item.append(name,el('div',mhdPrintStageLabel(x),'mhd-receipt-stage'),el('div','Preis: '+x.price,'mhd-receipt-price'),el('div','MHD: '+fmt(x.r.date),'mhd-receipt-mhd'));
@@ -464,9 +464,9 @@ function renderMhdReceipt(stages){
 function renderMhdReceipt50(stages){
  const host=$('mhdReceiptRows50');if(!host)return;host.replaceChildren();
  if(!stages.length){host.append(el('small','Keine offenen Reduzierungstermine.'));return}
- const months=new Map();for(const x of stages){const key=x.r.date.slice(0,7);if(!months.has(key))months.set(key,[]);months.get(key).push(x)}
+ const months=new Map();for(const x of stages){const key=x.due.slice(0,7);if(!months.has(key))months.set(key,[]);months.get(key).push(x)}
  const keys=[...months.keys()],monthLabel=key=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z')),articleCount=uniqueMhdArticleCount(stages),pages=keys.map(key=>[key,months.get(key)]);
- pages.forEach(([key,items],index)=>{const page=el('section',null,'mhd50-bon');page.append(el('div','Bon '+(index+1)+' von '+pages.length,'mhd50-bon-title'),el('div','Artikel insgesamt: '+articleCount,'mhd50-total'),el('div',monthLabel(key),'mhd50-month'));for(const x of items){const item=el('article',null,'mhd50-item');item.append(el('div',x.a.name||'Artikel','mhd50-name'),el('div',mhdPrintStageLabel(x),'mhd50-stage'),el('div','Preis: '+x.price,'mhd50-price'),el('div','MHD: '+fmt(x.r.date),'mhd50-date'));page.append(item)}host.append(page)});
+ pages.forEach(([key,items],index)=>{const page=el('section',null,'mhd50-bon');page.append(el('div','Bon '+(index+1)+' von '+pages.length,'mhd50-bon-title'),el('div','Artikel insgesamt: '+articleCount,'mhd50-total'),el('div','Termine: '+monthLabel(key),'mhd50-month'));for(const x of items){const item=el('article',null,'mhd50-item');item.append(el('div',x.a.name||'Artikel','mhd50-name'),el('div',mhdPrintStageLabel(x),'mhd50-stage'),el('div','Preis: '+x.price,'mhd50-price'),el('div','MHD: '+fmt(x.r.date),'mhd50-date'));page.append(item)}host.append(page)});
 }
 function openMhdPrint(){tab('mhdPrintPage')}
 function startMhdPrint(receipt,width){const pageStyle=receipt?null:document.createElement('style');if(pageStyle){pageStyle.id='mhdPdfPageStyle';pageStyle.textContent='@page{size:A4 portrait;margin:5mm}';document.head.append(pageStyle)}document.body.classList.toggle('printingMhdReceipt',!!receipt&&width!==50);document.body.classList.toggle('printingMhdReceipt50',!!receipt&&width===50);document.body.classList.add('printingMhd');const cleanup=()=>{document.body.classList.remove('printingMhd','printingMhdReceipt','printingMhdReceipt50');pageStyle?.remove()};window.addEventListener('afterprint',cleanup,{once:true});window.print();setTimeout(cleanup,8000)}
