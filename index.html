@@ -417,14 +417,14 @@ function renderMhdPrint(){
    if(r.status!=='redu2'&&firstPrice!==.2)stages.push({a,r,stage:'2. Reduzierung',due:directSecond?addDays(firstDue,14):dueDate(r.date,secondDays),price:money(.2)})
   }
  }
- stages.sort((x,y)=>x.due.localeCompare(y.due)||x.r.date.localeCompare(y.r.date)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
- const monthKeys=[...new Set(stages.map(x=>x.due.slice(0,7)))].sort(),fromSelect=$('mhdPdfFrom'),toSelect=$('mhdPdfTo'),oldFrom=fromSelect.value,oldTo=toSelect.value,monthLabel=key=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
+ stages.sort((x,y)=>x.r.date.localeCompare(y.r.date)||x.due.localeCompare(y.due)||norm(x.a.name).localeCompare(norm(y.a.name))||x.stage.localeCompare(y.stage));
+ const monthKeys=[...new Set(stages.map(x=>x.r.date.slice(0,7)))].sort(),fromSelect=$('mhdPdfFrom'),toSelect=$('mhdPdfTo'),oldFrom=fromSelect.value,oldTo=toSelect.value,monthLabel=key=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
  for(const [select,placeholder,previous] of [[fromSelect,'Frühester Monat',oldFrom],[toSelect,'Letzter Monat',oldTo]]){select.replaceChildren(new Option(placeholder,''),...monthKeys.map(key=>new Option(monthLabel(key),key)));if(monthKeys.includes(previous))select.value=previous}
  let from=fromSelect.value,to=toSelect.value;if(from&&to&&from>to){if(document.activeElement===fromSelect){to=from;toSelect.value=to}else{from=to;fromSelect.value=from}}
- const pdfStages=stages.filter(x=>{const month=x.due.slice(0,7);return(!from||month>=from)&&(!to||month<=to)}),host=$('mhdPrintRows');host.replaceChildren();
+ const pdfStages=stages.filter(x=>{const month=x.r.date.slice(0,7);return(!from||month>=from)&&(!to||month<=to)}),host=$('mhdPrintRows');host.replaceChildren();
  const expiredStages=pdfStages.filter(x=>x.stage==='Abgelaufen'),upcomingStages=pdfStages.filter(x=>x.stage!=='Abgelaufen');
  $('mhdPrintDate').textContent='Erstellt am '+new Intl.DateTimeFormat('de-DE').format(new Date())+' · Artikel insgesamt: '+uniqueMhdArticleCount(pdfStages)+' · Abgelaufen: '+uniqueMhdArticleCount(expiredStages);
- $('mhdPdfCount').textContent=pdfStages.length+' von '+stages.length+' Einträgen · '+new Set(pdfStages.map(x=>x.due.slice(0,7))).size+' von '+monthKeys.length+' Monaten';
+ $('mhdPdfCount').textContent=pdfStages.length+' von '+stages.length+' Einträgen · '+new Set(pdfStages.map(x=>x.r.date.slice(0,7))).size+' von '+monthKeys.length+' Monaten';
  renderMhdReceipt(stages);renderMhdReceipt50(stages);
  if(!pdfStages.length){host.append(el('small',stages.length?'Für diesen Zeitraum gibt es keine offenen Termine.':'Keine offenen Reduzierungstermine.'));return}
  if(expiredStages.length){
@@ -434,7 +434,7 @@ function renderMhdPrint(){
   for(const {a,r,price} of expiredStages){const tr=el('tr');tr.append(el('td',a.name||''),pdfBarcode(a),el('td',money(mhdOriginal(a,r))),el('td','Abgelaufen'),el('td','sofort'),el('td',price),el('td',fmt(r.date)));tbody.append(tr)}
   table.append(thead,tbody);section.append(h,table);host.append(section)
  }
- const groups=new Map();for(const x of upcomingStages){const k=x.due.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ const groups=new Map();for(const x of upcomingStages){const k=x.r.date.slice(0,7);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  for(const [k,items] of groups){
   const section=el('div',null,'mhd-print-month'),h=el('h4',new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(k+'-01T00:00:00Z'))),table=el('table',null,'mhd-print-table'),thead=el('thead'),hr=el('tr');
   for(const title of ['Artikelname','Barcode','Originalpreis','Aktion','Termin','Preis','MHD'])hr.append(el('th',title));
