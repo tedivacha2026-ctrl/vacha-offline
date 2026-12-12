@@ -5,7 +5,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Team Vacha"
+        android:label="Team Vacha (APK)"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity
