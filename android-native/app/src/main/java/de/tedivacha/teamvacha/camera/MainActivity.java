@@ -346,7 +346,7 @@ public final class MainActivity extends Activity {
                 + "var style=document.getElementById('teamVachaAndroidUiOverrides');"
                 + "if(!style){style=document.createElement('style');"
                 + "style.id='teamVachaAndroidUiOverrides';"
-                + "style.textContent='#aiAdminPanel{display:none!important}';"
+                + "style.textContent='';"
                 + "document.head.appendChild(style);}"
                 + "var header=document.querySelector('header');"
                 + "if(header&&!document.getElementById('androidUpdateRow')){"
