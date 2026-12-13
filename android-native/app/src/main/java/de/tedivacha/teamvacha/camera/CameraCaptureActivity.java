@@ -120,13 +120,12 @@ public final class CameraCaptureActivity extends ComponentActivity {
         actions.setGravity(Gravity.CENTER);
         captureButton = new Button(this);
         captureButton.setText("📸 Foto aufnehmen");
-        doneButton.setText(maxPhotos == 1 ? "Foto übernehmen" : "Fotos übernehmen");
         LinearLayout.LayoutParams captureParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         captureParams.setMargins(dp(2), dp(4), dp(4), dp(4));
         actions.addView(captureButton, captureParams);
 
         doneButton = new Button(this);
-        doneButton.setText("Fotos übernehmen");
+        doneButton.setText(maxPhotos == 1 ? "Foto übernehmen" : "Fotos übernehmen");
         doneButton.setEnabled(false);
         LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         doneParams.setMargins(dp(4), dp(4), dp(2), dp(4));
