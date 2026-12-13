@@ -29,7 +29,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
 import java.util.Locale;
+import java.util.Date;
 import java.util.ArrayList;
 import org.json.JSONObject;
 
@@ -48,6 +50,8 @@ public final class MainActivity extends Activity {
     private ArrayList<String> pendingPaths;
     private File pendingInstallFile;
     private boolean updatePromptVisible;
+    private boolean updateCheckRunning;
+    private boolean startupUpdateCheckStarted;
     private ProgressDialog updateProgress;
 
     @Override
@@ -83,53 +87,101 @@ public final class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 hideWebAppAddress(view);
                 deliverNativePhotos();
+                if (!startupUpdateCheckStarted) {
+                    startupUpdateCheckStarted = true;
+                    view.postDelayed(() -> checkForUpdate(false), 700);
+                }
             }
         });
 
         bridge = new NativeCameraBridge();
         webView.addJavascriptInterface(bridge, "TeamVachaNativeCamera");
+        webView.addJavascriptInterface(new NativeUpdateBridge(), "TeamVachaNativeUpdater");
         setContentView(new FrameLayout(this) {{ addView(webView); }});
         webView.loadUrl(APP_URL);
-        webView.postDelayed(this::checkForUpdate, 1800);
     }
 
-    private void checkForUpdate() {
+    private void checkForUpdate(boolean manual) {
+        if (updateCheckRunning) {
+            if (manual) updateStatus("Update-Prüfung läuft bereits …");
+            return;
+        }
+        updateCheckRunning = true;
+        updateStatus("Suche nach Updates …");
         new Thread(() -> {
             HttpURLConnection connection = null;
+            UpdateInfo availableUpdate = null;
+            String resultStatus;
+            String errorMessage = null;
             try {
                 connection = (HttpURLConnection) new URL(UPDATE_MANIFEST_URL).openConnection();
                 connection.setConnectTimeout(12000);
                 connection.setReadTimeout(12000);
                 connection.setRequestProperty("Accept", "application/json");
                 connection.setInstanceFollowRedirects(true);
-                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return;
-                if (connection.getContentLengthLong() > 64 * 1024) return;
+                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IllegalStateException("Update-Server nicht erreichbar.");
+                if (connection.getContentLengthLong() > 64 * 1024) throw new IllegalStateException("Versionsdatei ist zu groß.");
                 StringBuilder body = new StringBuilder();
                 try (InputStream input = connection.getInputStream()) {
                     byte[] buffer = new byte[4096];
                     int count;
                     while ((count = input.read(buffer)) != -1) {
-                        if (body.length() + count > 64 * 1024) return;
+                        if (body.length() + count > 64 * 1024) throw new IllegalStateException("Versionsdatei ist zu groß.");
                         body.append(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8));
                     }
                 }
                 JSONObject manifest = new JSONObject(body.toString());
-                if (!getPackageName().equals(manifest.optString("packageName"))) return;
+                if (!getPackageName().equals(manifest.optString("packageName"))) throw new SecurityException("Versionsdatei gehört nicht zu dieser App.");
                 int remoteVersion = manifest.optInt("versionCode", -1);
                 String versionName = manifest.optString("versionName", "");
                 String apkUrl = manifest.optString("apkUrl", "");
                 String sha256 = manifest.optString("sha256", "").toLowerCase(Locale.ROOT);
                 String notes = manifest.optString("releaseNotes", "");
-                if (remoteVersion <= installedVersionCode() || versionName.isEmpty()) return;
-                if (!EXPECTED_APK_URL.equals(apkUrl) || !sha256.matches("[a-f0-9]{64}")) return;
-                UpdateInfo update = new UpdateInfo(remoteVersion, versionName, apkUrl, sha256, notes);
-                runOnUiThread(() -> showUpdatePrompt(update));
+                if (versionName.isEmpty() || remoteVersion < 1) throw new IllegalStateException("Versionsdaten sind unvollständig.");
+                int currentVersion = installedVersionCode();
+                if (remoteVersion <= currentVersion) {
+                    resultStatus = "App aktuell · " + installedVersionName() + " · geprüft " + updateCheckTime();
+                } else {
+                    if (!EXPECTED_APK_URL.equals(apkUrl) || !sha256.matches("[a-f0-9]{64}")) throw new SecurityException("Update-Datei konnte nicht sicher geprüft werden.");
+                    availableUpdate = new UpdateInfo(remoteVersion, versionName, apkUrl, sha256, notes);
+                    resultStatus = "Update " + versionName + " verfügbar · geprüft " + updateCheckTime();
+                }
             } catch (Exception error) {
                 Log.d(UPDATE_TAG, "Update-Prüfung derzeit nicht möglich", error);
+                resultStatus = "Update-Prüfung nicht möglich · geprüft " + updateCheckTime();
+                errorMessage = error.getMessage() == null ? "Bitte Internetverbindung prüfen und erneut versuchen." : error.getMessage();
             } finally {
                 if (connection != null) connection.disconnect();
             }
+            UpdateInfo finalUpdate = availableUpdate;
+            String finalStatus = resultStatus;
+            String finalError = errorMessage;
+            runOnUiThread(() -> {
+                updateCheckRunning = false;
+                updateStatus(finalStatus);
+                if (finalUpdate != null) showUpdatePrompt(finalUpdate);
+                else if (manual && finalError != null) {
+                    new AlertDialog.Builder(this).setTitle("Update-Prüfung fehlgeschlagen").setMessage(finalError)
+                            .setPositiveButton("Erneut versuchen", (dialog, which) -> checkForUpdate(true))
+                            .setNegativeButton("Schließen", null).show();
+                }
+            });
         }, "team-vacha-update-check").start();
+    }
+
+    private String installedVersionName() throws Exception {
+        PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+        return info.versionName == null ? "" : info.versionName;
+    }
+
+    private String updateCheckTime() {
+        return new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
+    }
+
+    private void updateStatus(String status) {
+        if (webView == null) return;
+        webView.evaluateJavascript("(function(){var s=document.getElementById('androidUpdateStatusText');if(s)s.textContent="
+                + JSONObject.quote(status) + ";})()", null);
     }
 
     private int installedVersionCode() throws Exception {
@@ -266,6 +318,17 @@ public final class MainActivity extends Activity {
                 + "style.id='teamVachaAndroidUiOverrides';"
                 + "style.textContent='#aiAdminPanel{display:none!important}';"
                 + "document.head.appendChild(style);}"
+                + "var header=document.querySelector('header');"
+                + "if(header&&!document.getElementById('androidUpdateRow')){"
+                + "var row=document.createElement('div');row.id='androidUpdateRow';"
+                + "row.style.cssText='display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid #ffffff55;font:12px system-ui,sans-serif';"
+                + "var status=document.createElement('span');status.id='androidUpdateStatusText';status.setAttribute('aria-live','polite');"
+                + "status.style.cssText='flex:1;min-width:0;line-height:1.25;color:#e3f7e8';status.textContent='Update-Prüfung startet …';"
+                + "var button=document.createElement('button');button.type='button';button.textContent='Jetzt prüfen';"
+                + "button.style.cssText='width:auto;flex:none;margin:0;padding:5px 8px;border:0;border-radius:6px;background:#fff;color:#164c83;font:600 12px system-ui,sans-serif';"
+                + "button.onclick=function(){if(window.TeamVachaNativeUpdater)window.TeamVachaNativeUpdater.checkForUpdates();};"
+                + "row.appendChild(status);row.appendChild(button);header.appendChild(row);"
+                + "}"
                 + "var setup=document.getElementById('setup');"
                 + "if(setup)setup.open=false;"
                 + "function hideEndpoint(){"
@@ -353,6 +416,13 @@ public final class MainActivity extends Activity {
         void setPhotos(ArrayList<String> paths) {
             for (String path : photoPaths) new File(path).delete();
             photoPaths = paths == null ? new ArrayList<>() : new ArrayList<>(paths);
+        }
+    }
+
+    private final class NativeUpdateBridge {
+        @JavascriptInterface
+        public void checkForUpdates() {
+            runOnUiThread(() -> checkForUpdate(true));
         }
     }
 

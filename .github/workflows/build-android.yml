@@ -92,7 +92,7 @@ jobs:
             "versionName": "${version_name}",
             "apkUrl": "https://github.com/tedivacha2026-ctrl/vacha-offline/releases/latest/download/app-release.apk",
             "sha256": "${sha256}",
-            "releaseNotes": "Verbesserungen und Fehlerbehebungen."
+            "releaseNotes": "Sichtbarer Update-Status und manuelle Update-Prüfung."
           }
           EOF
       - name: Publish update assets
