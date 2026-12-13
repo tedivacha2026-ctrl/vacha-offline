@@ -3,3 +3,8 @@ ml/data/
 ml/training-output/
 Team-Vacha-Lernbeispiele-*.json
 ml/vacha-product-model.tflite.previous
+
+# Android build outputs and private release signing material
+android-native/**/build/
+android-native/local.properties
+android-native/release-key.jks
