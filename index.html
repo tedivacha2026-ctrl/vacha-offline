@@ -352,7 +352,7 @@ function suggestArticleMergeTarget(){
 function renderAiAdmin(){
  const p=$('aiAdminPanel');if(!p)return;
  const active=aiAdminAllowed(),signedIn=employeeSignedIn();
- p.hidden=!signedIn;
+ p.hidden=!active;
  const summary=p.querySelector('summary'),notice=$('aiLearningMergeHint');
  if(!active){
   p.open=true;
