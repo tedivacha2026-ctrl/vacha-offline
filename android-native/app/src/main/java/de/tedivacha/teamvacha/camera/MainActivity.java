@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                hideWebAppAddress(view);
                 deliverNativePhotos();
             }
         });
@@ -64,6 +65,27 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(bridge, "TeamVachaNativeCamera");
         setContentView(new FrameLayout(this) {{ addView(webView); }});
         webView.loadUrl(APP_URL);
+    }
+
+    private void hideWebAppAddress(WebView view) {
+        String script = "(function(){"
+                + "function hideEndpoint(){"
+                + "var input=document.getElementById('url');"
+                + "if(!input)return;"
+                + "input.style.setProperty('display','none','important');"
+                + "input.setAttribute('aria-hidden','true');"
+                + "var label=input.previousElementSibling;"
+                + "if(label&&label.tagName==='LABEL'&&/Web-App-Adresse/i.test(label.textContent)){"
+                + "label.style.setProperty('display','none','important');"
+                + "label.setAttribute('aria-hidden','true');"
+                + "}"
+                + "}"
+                + "hideEndpoint();"
+                + "var observer=new MutationObserver(hideEndpoint);"
+                + "observer.observe(document.documentElement,{childList:true,subtree:true});"
+                + "setTimeout(function(){observer.disconnect();},15000);"
+                + "})();";
+        view.evaluateJavascript(script, null);
     }
 
     private void startNativeCapture(int maximum) {
