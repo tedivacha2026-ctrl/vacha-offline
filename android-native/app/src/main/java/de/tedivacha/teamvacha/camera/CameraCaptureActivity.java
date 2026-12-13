@@ -76,7 +76,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
         root.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         TextView title = new TextView(this);
-        title.setText("Team Vacha · mehrere Produktfotos");
+        title.setText(maxPhotos == 1 ? "Team Vacha · Foto aufnehmen" : "Team Vacha · mehrere Produktfotos");
         title.setTextColor(0xffffffff);
         title.setTextSize(20);
         title.setGravity(Gravity.CENTER_VERTICAL);
@@ -85,7 +85,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
         countView = new TextView(this);
         countView.setTextColor(0xffdce9f7);
         countView.setTextSize(15);
-        countView.setText("0 von " + maxPhotos + " Fotos");
+        countView.setText("0 von " + maxPhotos + (maxPhotos == 1 ? " Foto" : " Fotos"));
         root.addView(countView, new LinearLayout.LayoutParams(-1, dp(30)));
 
         LinearLayout zoomRow = new LinearLayout(this);
@@ -120,6 +120,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
         actions.setGravity(Gravity.CENTER);
         captureButton = new Button(this);
         captureButton.setText("📸 Foto aufnehmen");
+        doneButton.setText(maxPhotos == 1 ? "Foto übernehmen" : "Fotos übernehmen");
         LinearLayout.LayoutParams captureParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         captureParams.setMargins(dp(2), dp(4), dp(4), dp(4));
         actions.addView(captureButton, captureParams);
