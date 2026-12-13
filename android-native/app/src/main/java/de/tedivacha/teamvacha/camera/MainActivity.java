@@ -1,10 +1,18 @@
 package de.tedivacha.teamvacha.camera;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Log;
+import android.widget.Toast;
+import androidx.core.content.FileProvider;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -14,16 +22,33 @@ import android.widget.FrameLayout;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.ArrayList;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final int CAMERA_REQUEST = 7021;
     private static final String APP_URL = "https://tedivacha2026-ctrl.github.io/vacha-offline/";
     private static final String APP_HOST = "tedivacha2026-ctrl.github.io";
+    private static final String UPDATE_MANIFEST_URL = "https://github.com/tedivacha2026-ctrl/vacha-offline/releases/latest/download/app-update.json";
+    private static final String EXPECTED_APK_URL = "https://github.com/tedivacha2026-ctrl/vacha-offline/releases/latest/download/app-release.apk";
+    private static final String UPDATE_TAG = "TeamVachaUpdate";
+    private static final int INSTALL_PERMISSION_REQUEST = 7023;
+    private static final long MAX_UPDATE_BYTES = 100L * 1024L * 1024L;
 
     private WebView webView;
     private NativeCameraBridge bridge;
     private ArrayList<String> pendingPaths;
+    private File pendingInstallFile;
+    private boolean updatePromptVisible;
+    private ProgressDialog updateProgress;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -65,6 +90,173 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(bridge, "TeamVachaNativeCamera");
         setContentView(new FrameLayout(this) {{ addView(webView); }});
         webView.loadUrl(APP_URL);
+        webView.postDelayed(this::checkForUpdate, 1800);
+    }
+
+    private void checkForUpdate() {
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(UPDATE_MANIFEST_URL).openConnection();
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(12000);
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setInstanceFollowRedirects(true);
+                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return;
+                if (connection.getContentLengthLong() > 64 * 1024) return;
+                StringBuilder body = new StringBuilder();
+                try (InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[4096];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (body.length() + count > 64 * 1024) return;
+                        body.append(new String(buffer, 0, count, java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
+                JSONObject manifest = new JSONObject(body.toString());
+                if (!getPackageName().equals(manifest.optString("packageName"))) return;
+                int remoteVersion = manifest.optInt("versionCode", -1);
+                String versionName = manifest.optString("versionName", "");
+                String apkUrl = manifest.optString("apkUrl", "");
+                String sha256 = manifest.optString("sha256", "").toLowerCase(Locale.ROOT);
+                String notes = manifest.optString("releaseNotes", "");
+                if (remoteVersion <= installedVersionCode() || versionName.isEmpty()) return;
+                if (!EXPECTED_APK_URL.equals(apkUrl) || !sha256.matches("[a-f0-9]{64}")) return;
+                UpdateInfo update = new UpdateInfo(remoteVersion, versionName, apkUrl, sha256, notes);
+                runOnUiThread(() -> showUpdatePrompt(update));
+            } catch (Exception error) {
+                Log.d(UPDATE_TAG, "Update-Prüfung derzeit nicht möglich", error);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "team-vacha-update-check").start();
+    }
+
+    private int installedVersionCode() throws Exception {
+        PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+        return Build.VERSION.SDK_INT >= 28 ? (int) info.getLongVersionCode() : info.versionCode;
+    }
+
+    private void showUpdatePrompt(UpdateInfo update) {
+        if (isFinishing() || isDestroyed() || updatePromptVisible) return;
+        updatePromptVisible = true;
+        String message = "Version " + update.versionName + " ist verfügbar.";
+        if (!update.releaseNotes.isEmpty()) message += "\n\n" + update.releaseNotes;
+        new AlertDialog.Builder(this)
+                .setTitle("App-Update verfügbar")
+                .setMessage(message)
+                .setNegativeButton("Später", (dialog, which) -> updatePromptVisible = false)
+                .setPositiveButton("Jetzt aktualisieren", (dialog, which) -> {
+                    updatePromptVisible = false;
+                    downloadUpdate(update);
+                })
+                .setOnCancelListener(dialog -> updatePromptVisible = false)
+                .show();
+    }
+
+    private void downloadUpdate(UpdateInfo update) {
+        updateProgress = new ProgressDialog(this);
+        updateProgress.setTitle("App-Update");
+        updateProgress.setMessage("Update wird sicher heruntergeladen …");
+        updateProgress.setIndeterminate(true);
+        updateProgress.setCancelable(false);
+        updateProgress.show();
+
+        new Thread(() -> {
+            File apkFile = null;
+            String errorMessage = null;
+            try {
+                File updateDirectory = new File(getFilesDir(), "updates");
+                if (!updateDirectory.exists() && !updateDirectory.mkdirs()) throw new IllegalStateException("Update-Ordner konnte nicht erstellt werden.");
+                File partFile = new File(updateDirectory, "team-vacha-update.apk.part");
+                apkFile = new File(updateDirectory, "team-vacha-update.apk");
+                HttpURLConnection connection = (HttpURLConnection) new URL(update.apkUrl).openConnection();
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(30000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("Accept", "application/vnd.android.package-archive");
+                int status = connection.getResponseCode();
+                String finalHost = connection.getURL().getHost();
+                if (status != HttpURLConnection.HTTP_OK) throw new IllegalStateException("Der Download-Server hat das Update nicht bereitgestellt.");
+                if (!("github.com".equals(finalHost) || "release-assets.githubusercontent.com".equals(finalHost) || "objects.githubusercontent.com".equals(finalHost))) {
+                    throw new SecurityException("Der Download wurde von einer nicht erlaubten Adresse umgeleitet.");
+                }
+                long total = connection.getContentLengthLong();
+                if (total > MAX_UPDATE_BYTES) throw new IllegalStateException("Die Größe der Update-Datei ist ungültig.");
+
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                long copied = 0;
+                try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream());
+                     BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(partFile))) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        copied += count;
+                        if (copied > MAX_UPDATE_BYTES) throw new IllegalStateException("Die Update-Datei ist größer als erlaubt.");
+                        digest.update(buffer, 0, count);
+                        output.write(buffer, 0, count);
+                    }
+                } finally {
+                    connection.disconnect();
+                }
+                if (total >= 0 && copied != total) throw new IllegalStateException("Der Download ist unvollständig.");
+                String actualHash = toHex(digest.digest());
+                if (!actualHash.equals(update.sha256)) throw new SecurityException("Die Prüfsumme stimmt nicht. Das Update wurde verworfen.");
+                if (!partFile.renameTo(apkFile)) throw new IllegalStateException("Die Update-Datei konnte nicht gespeichert werden.");
+            } catch (Exception error) {
+                Log.w(UPDATE_TAG, "Update-Download fehlgeschlagen", error);
+                errorMessage = error.getMessage() == null ? "Download fehlgeschlagen." : error.getMessage();
+                if (apkFile != null) apkFile.delete();
+                new File(getFilesDir(), "updates/team-vacha-update.apk.part").delete();
+            }
+
+            File downloadedApk = apkFile;
+            String downloadError = errorMessage;
+            runOnUiThread(() -> {
+                if (updateProgress != null && updateProgress.isShowing()) updateProgress.dismiss();
+                if (downloadError != null) {
+                    new AlertDialog.Builder(this).setTitle("Update fehlgeschlagen").setMessage(downloadError).setPositiveButton("OK", null).show();
+                } else if (downloadedApk != null) {
+                    pendingInstallFile = downloadedApk;
+                    prepareInstall(downloadedApk);
+                }
+            });
+        }, "team-vacha-update-download").start();
+    }
+
+    private String toHex(byte[] bytes) {
+        StringBuilder value = new StringBuilder(bytes.length * 2);
+        for (byte item : bytes) value.append(String.format(Locale.ROOT, "%02x", item & 0xff));
+        return value.toString();
+    }
+
+    private void prepareInstall(File apkFile) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Installation erlauben")
+                    .setMessage("Android benötigt einmalig die Erlaubnis, Updates für Team Vacha zu installieren. Aktiviere „Apps aus dieser Quelle erlauben“ und kehre dann hierher zurück.")
+                    .setNegativeButton("Abbrechen", (dialog, which) -> pendingInstallFile = null)
+                    .setPositiveButton("Einstellungen öffnen", (dialog, which) -> {
+                        Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                        startActivityForResult(settings, INSTALL_PERMISSION_REQUEST);
+                    })
+                    .show();
+            return;
+        }
+        openPackageInstaller(apkFile);
+    }
+
+    private void openPackageInstaller(File apkFile) {
+        try {
+            Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(install);
+        } catch (Exception error) {
+            Toast.makeText(this, "Android konnte den Installer nicht öffnen.", Toast.LENGTH_LONG).show();
+            Log.e(UPDATE_TAG, "Paket-Installer konnte nicht gestartet werden", error);
+        }
     }
 
     private void hideWebAppAddress(WebView view) {
@@ -104,6 +296,15 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == INSTALL_PERMISSION_REQUEST) {
+            if (Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls() && pendingInstallFile != null) {
+                openPackageInstaller(pendingInstallFile);
+            } else {
+                pendingInstallFile = null;
+                Toast.makeText(this, "Installation wurde nicht freigegeben.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (requestCode != CAMERA_REQUEST) return;
         if (resultCode != RESULT_OK || data == null) {
             webView.evaluateJavascript("window.onTeamVachaNativeCaptureCancelled&&window.onTeamVachaNativeCaptureCancelled()", null);
@@ -152,6 +353,22 @@ public final class MainActivity extends Activity {
         void setPhotos(ArrayList<String> paths) {
             for (String path : photoPaths) new File(path).delete();
             photoPaths = paths == null ? new ArrayList<>() : new ArrayList<>(paths);
+        }
+    }
+
+    private static final class UpdateInfo {
+        final int versionCode;
+        final String versionName;
+        final String apkUrl;
+        final String sha256;
+        final String releaseNotes;
+
+        UpdateInfo(int versionCode, String versionName, String apkUrl, String sha256, String releaseNotes) {
+            this.versionCode = versionCode;
+            this.versionName = versionName;
+            this.apkUrl = apkUrl;
+            this.sha256 = sha256;
+            this.releaseNotes = releaseNotes;
         }
     }
 

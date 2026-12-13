@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   debug:
@@ -77,6 +77,40 @@ jobs:
         run: gradle -p android-native :app:assembleRelease
       - name: Verify APK signature
         run: "${ANDROID_HOME}/build-tools/36.0.0/apksigner verify --verbose android-native/app/build/outputs/apk/release/app-release.apk"
+      - name: Prepare update manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android-native/app/build/outputs/apk/release/app-release.apk"
+          version_code="$GITHUB_RUN_NUMBER"
+          version_name="1.0.${version_code}"
+          sha256="$(sha256sum "$apk" | cut -d ' ' -f 1)"
+          cat > android-native/app/build/outputs/apk/release/app-update.json <<EOF
+          {
+            "packageName": "de.tedivacha.teamvacha.camera.download",
+            "versionCode": ${version_code},
+            "versionName": "${version_name}",
+            "apkUrl": "https://github.com/tedivacha2026-ctrl/vacha-offline/releases/latest/download/app-release.apk",
+            "sha256": "${sha256}",
+            "releaseNotes": "Verbesserungen und Fehlerbehebungen."
+          }
+          EOF
+      - name: Publish update assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="android-v1.0.${GITHUB_RUN_NUMBER}"
+          apk="android-native/app/build/outputs/apk/release/app-release.apk"
+          manifest="android-native/app/build/outputs/apk/release/app-update.json"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk#app-release.apk" "$manifest#app-update.json" --clobber
+          else
+            gh release create "$tag" "$apk#app-release.apk" "$manifest#app-update.json" \
+              --title "MHD Kontrolle und Etikett 1.0.${GITHUB_RUN_NUMBER}" \
+              --notes "Signiertes Android-App-Update für Team Vacha."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: mhd-kontrolle-und-etikett-release
