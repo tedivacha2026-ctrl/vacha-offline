@@ -37,6 +37,7 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final int CAMERA_REQUEST = 7021;
+    private static final int FILE_CHOOSER_REQUEST = 7022;
     private static final String APP_URL = "https://tedivacha2026-ctrl.github.io/vacha-offline/";
     private static final String APP_HOST = "tedivacha2026-ctrl.github.io";
     private static final String UPDATE_MANIFEST_URL = "https://github.com/tedivacha2026-ctrl/vacha-offline/releases/latest/download/app-update.json";
@@ -49,6 +50,7 @@ public final class MainActivity extends Activity {
     private NativeCameraBridge bridge;
     private ArrayList<String> pendingPaths;
     private File pendingInstallFile;
+    private android.webkit.ValueCallback<Uri[]> pendingFileChooser;
     private boolean updatePromptVisible;
     private boolean updateCheckRunning;
     private boolean startupUpdateCheckStarted;
@@ -66,9 +68,29 @@ public final class MainActivity extends Activity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setDatabaseEnabled(true);
         webView.getSettings().setAllowFileAccess(false);
-        webView.getSettings().setAllowContentAccess(false);
+        webView.getSettings().setAllowContentAccess(true);
         webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view,
+                                             android.webkit.ValueCallback<Uri[]> filePathCallback,
+                                             FileChooserParams fileChooserParams) {
+                if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
+                pendingFileChooser = filePathCallback;
+                try {
+                    Intent picker = fileChooserParams.createIntent();
+                    if (picker == null) throw new IllegalStateException("Dateiauswahl nicht verfügbar");
+                    startActivityForResult(picker, FILE_CHOOSER_REQUEST);
+                    return true;
+                } catch (Exception error) {
+                    pendingFileChooser = null;
+                    filePathCallback.onReceiveValue(null);
+                    Toast.makeText(MainActivity.this, "Fotoauswahl konnte nicht geöffnet werden.", Toast.LENGTH_LONG).show();
+                    Log.w("TeamVachaFileChooser", "Android-Dateiauswahl konnte nicht gestartet werden", error);
+                    return false;
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -365,6 +387,23 @@ public final class MainActivity extends Activity {
             } else {
                 pendingInstallFile = null;
                 Toast.makeText(this, "Installation wurde nicht freigegeben.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            android.webkit.ValueCallback<Uri[]> callback = pendingFileChooser;
+            pendingFileChooser = null;
+            if (callback != null) {
+                Uri[] results = null;
+                if (resultCode == RESULT_OK) {
+                    try {
+                        results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                    } catch (Exception error) {
+                        Log.w("TeamVachaFileChooser", "Ausgewähltes Foto konnte nicht übernommen werden", error);
+                        if (data != null && data.getData() != null) results = new Uri[]{data.getData()};
+                    }
+                }
+                callback.onReceiveValue(results);
             }
             return;
         }
