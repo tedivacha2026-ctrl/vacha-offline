@@ -216,7 +216,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
             bitmap = rotated;
         }
 
-        float scale = Math.min(1f, 2100f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
+        float scale = Math.min(1f, 2800f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
         if (scale < 1f) {
             Bitmap scaled = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)), Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
             bitmap.recycle();
@@ -224,16 +224,16 @@ public final class CameraCaptureActivity extends ComponentActivity {
         }
 
         File destination = new File(getCacheDir(), "team-vacha-" + UUID.randomUUID() + ".jpg");
-        int quality = 92;
+        int quality = 95;
         byte[] bytes;
         do {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output);
             bytes = output.toByteArray();
             quality -= 5;
-        } while (bytes.length > 1_300_000 && quality >= 52);
+        } while (bytes.length > 1_550_000 && quality >= 42);
         bitmap.recycle();
-        if (bytes.length > 1_400_000) throw new IllegalStateException("Foto ist zu groß.");
+        if (bytes.length > 1_600_000) throw new IllegalStateException("Foto ist zu groß.");
         try (FileOutputStream output = new FileOutputStream(destination)) {
             output.write(bytes);
         }
