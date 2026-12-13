@@ -69,6 +69,13 @@ public final class MainActivity extends Activity {
 
     private void hideWebAppAddress(WebView view) {
         String script = "(function(){"
+                + "var style=document.getElementById('teamVachaAndroidUiOverrides');"
+                + "if(!style){style=document.createElement('style');"
+                + "style.id='teamVachaAndroidUiOverrides';"
+                + "style.textContent='#aiAdminPanel{display:none!important}';"
+                + "document.head.appendChild(style);}"
+                + "var setup=document.getElementById('setup');"
+                + "if(setup)setup.open=false;"
                 + "function hideEndpoint(){"
                 + "var input=document.getElementById('url');"
                 + "if(!input)return;"
