@@ -4,12 +4,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.ClipData;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.widget.Toast;
 import androidx.core.content.FileProvider;
@@ -52,6 +54,7 @@ public final class MainActivity extends Activity {
     private ArrayList<String> pendingPaths;
     private File pendingInstallFile;
     private android.webkit.ValueCallback<Uri[]> pendingFileChooser;
+    private File pendingExternalCameraFile;
     private boolean updatePromptVisible;
     private boolean updateCheckRunning;
     private boolean startupUpdateCheckStarted;
@@ -387,9 +390,14 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private void startNativeFileCapture() {
-        Intent intent = new Intent(this, CameraCaptureActivity.class);
-        intent.putExtra(CameraCaptureActivity.EXTRA_MAX_PHOTOS, 1);
+    private void startNativeFileCapture() throws Exception {
+        File output = File.createTempFile("team-vacha-camera-", ".jpg", getCacheDir());
+        Uri outputUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", output);
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        intent.putExtra(MediaStore.EXTRA_OUTPUT, outputUri);
+        intent.setClipData(ClipData.newRawUri("Team Vacha camera photo", outputUri));
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        pendingExternalCameraFile = output;
         startActivityForResult(intent, FILE_CAMERA_REQUEST);
     }
 
@@ -414,22 +422,21 @@ public final class MainActivity extends Activity {
         if (requestCode == FILE_CAMERA_REQUEST) {
             android.webkit.ValueCallback<Uri[]> callback = pendingFileChooser;
             pendingFileChooser = null;
+            File image = pendingExternalCameraFile;
+            pendingExternalCameraFile = null;
             Uri[] results = null;
-            if (callback != null && resultCode == RESULT_OK && data != null) {
-                ArrayList<String> paths = data.getStringArrayListExtra(CameraCaptureActivity.EXTRA_PHOTO_PATHS);
-                if (paths != null && !paths.isEmpty()) {
-                    File image = new File(paths.get(0));
-                    if (image.isFile()) {
-                        try {
-                            Uri imageUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", image);
-                            results = new Uri[]{imageUri};
-                            webView.postDelayed(() -> image.delete(), 30 * 60 * 1000L);
-                        } catch (Exception error) {
-                            Log.w("TeamVachaFileChooser", "Kamerafoto konnte nicht an die App übergeben werden", error);
-                            Toast.makeText(this, "Kamerafoto konnte nicht übernommen werden.", Toast.LENGTH_LONG).show();
-                        }
-                    }
+            if (callback != null && resultCode == RESULT_OK && image != null && image.isFile() && image.length() > 0) {
+                try {
+                    Uri imageUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", image);
+                    results = new Uri[]{imageUri};
+                    webView.postDelayed(() -> image.delete(), 30 * 60 * 1000L);
+                } catch (Exception error) {
+                    Log.w("TeamVachaFileChooser", "Kamerafoto konnte nicht an die App übergeben werden", error);
+                    Toast.makeText(this, "Kamerafoto konnte nicht übernommen werden.", Toast.LENGTH_LONG).show();
+                    image.delete();
                 }
+            } else if (image != null) {
+                image.delete();
             }
             if (callback != null) callback.onReceiveValue(results);
             return;
