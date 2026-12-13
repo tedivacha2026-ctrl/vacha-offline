@@ -2,6 +2,8 @@ plugins {
     id "com.android.application"
 }
 
+def releaseVersionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
 android {
     namespace "de.tedivacha.teamvacha.camera"
     compileSdk 36
@@ -10,8 +12,24 @@ android {
         applicationId "de.tedivacha.teamvacha.camera.download"
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName "1.0"
+        versionCode releaseVersionCode
+        versionName "1.0.${releaseVersionCode}"
+    }
+
+    signingConfigs {
+        release {
+            storeFile rootProject.file("release-key.jks")
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+            keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: ""
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
     }
 
     compileOptions {
