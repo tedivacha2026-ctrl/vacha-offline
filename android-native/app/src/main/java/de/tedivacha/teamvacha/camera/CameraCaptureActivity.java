@@ -233,7 +233,7 @@ public final class CameraCaptureActivity extends ComponentActivity {
             quality -= 5;
         } while (bytes.length > 1_550_000 && quality >= 42);
         bitmap.recycle();
-        if (bytes.length > 1_600_000) throw new IllegalStateException("Foto ist zu groß.");
+        if (bytes.length > 1_550_000) throw new IllegalStateException("Foto ist zu groß.");
         try (FileOutputStream output = new FileOutputStream(destination)) {
             output.write(bytes);
         }
