@@ -38,6 +38,7 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final int CAMERA_REQUEST = 7021;
     private static final int FILE_CHOOSER_REQUEST = 7022;
+    private static final int FILE_CAMERA_REQUEST = 7024;
     private static final String APP_URL = "https://tedivacha2026-ctrl.github.io/vacha-offline/";
     private static final String APP_HOST = "tedivacha2026-ctrl.github.io";
     private static final String UPDATE_MANIFEST_URL = "https://github.com/tedivacha2026-ctrl/vacha-offline/releases/latest/download/app-update.json";
@@ -78,6 +79,10 @@ public final class MainActivity extends Activity {
                 if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
                 pendingFileChooser = filePathCallback;
                 try {
+                    if (fileChooserParams.isCaptureEnabled() && acceptsImageFiles(fileChooserParams.getAcceptTypes())) {
+                        startNativeFileCapture();
+                        return true;
+                    }
                     Intent picker = fileChooserParams.createIntent();
                     if (picker == null) throw new IllegalStateException("Dateiauswahl nicht verfügbar");
                     startActivityForResult(picker, FILE_CHOOSER_REQUEST);
@@ -372,6 +377,22 @@ public final class MainActivity extends Activity {
         view.evaluateJavascript(script, null);
     }
 
+    private boolean acceptsImageFiles(String[] acceptTypes) {
+        if (acceptTypes == null || acceptTypes.length == 0) return true;
+        for (String type : acceptTypes) {
+            if (type == null) continue;
+            String normalized = type.toLowerCase(Locale.ROOT).trim();
+            if ("*/*".equals(normalized) || normalized.startsWith("image/")) return true;
+        }
+        return false;
+    }
+
+    private void startNativeFileCapture() {
+        Intent intent = new Intent(this, CameraCaptureActivity.class);
+        intent.putExtra(CameraCaptureActivity.EXTRA_MAX_PHOTOS, 1);
+        startActivityForResult(intent, FILE_CAMERA_REQUEST);
+    }
+
     private void startNativeCapture(int maximum) {
         Intent intent = new Intent(this, CameraCaptureActivity.class);
         intent.putExtra(CameraCaptureActivity.EXTRA_MAX_PHOTOS, Math.max(1, Math.min(5, maximum)));
@@ -388,6 +409,29 @@ public final class MainActivity extends Activity {
                 pendingInstallFile = null;
                 Toast.makeText(this, "Installation wurde nicht freigegeben.", Toast.LENGTH_LONG).show();
             }
+            return;
+        }
+        if (requestCode == FILE_CAMERA_REQUEST) {
+            android.webkit.ValueCallback<Uri[]> callback = pendingFileChooser;
+            pendingFileChooser = null;
+            Uri[] results = null;
+            if (callback != null && resultCode == RESULT_OK && data != null) {
+                ArrayList<String> paths = data.getStringArrayListExtra(CameraCaptureActivity.EXTRA_PHOTO_PATHS);
+                if (paths != null && !paths.isEmpty()) {
+                    File image = new File(paths.get(0));
+                    if (image.isFile()) {
+                        try {
+                            Uri imageUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", image);
+                            results = new Uri[]{imageUri};
+                            webView.postDelayed(() -> image.delete(), 30 * 60 * 1000L);
+                        } catch (Exception error) {
+                            Log.w("TeamVachaFileChooser", "Kamerafoto konnte nicht an die App übergeben werden", error);
+                            Toast.makeText(this, "Kamerafoto konnte nicht übernommen werden.", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                }
+            }
+            if (callback != null) callback.onReceiveValue(results);
             return;
         }
         if (requestCode == FILE_CHOOSER_REQUEST) {
