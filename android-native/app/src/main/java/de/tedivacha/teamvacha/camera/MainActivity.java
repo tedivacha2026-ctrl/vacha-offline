@@ -88,6 +88,9 @@ public final class MainActivity extends Activity {
                     }
                     Intent picker = fileChooserParams.createIntent();
                     if (picker == null) throw new IllegalStateException("Dateiauswahl nicht verfügbar");
+                    if (fileChooserParams.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
                     startActivityForResult(picker, FILE_CHOOSER_REQUEST);
                     return true;
                 } catch (Exception error) {
@@ -448,7 +451,7 @@ public final class MainActivity extends Activity {
                 Uri[] results = null;
                 if (resultCode == RESULT_OK) {
                     try {
-                        results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                        results = collectFileChooserUris(resultCode, data, null);
                     } catch (Exception error) {
                         Log.w("TeamVachaFileChooser", "Ausgewähltes Foto konnte nicht übernommen werden", error);
                         if (data != null && data.getData() != null) results = new Uri[]{data.getData()};
@@ -464,6 +467,33 @@ public final class MainActivity extends Activity {
             return;
         }
         setReturnedPhotos(data.getStringArrayListExtra(CameraCaptureActivity.EXTRA_PHOTO_PATHS));
+    }
+
+    private Uri[] collectFileChooserUris(int resultCode, Intent data, WebChromeClient.FileChooserParams params) {
+        if (resultCode != RESULT_OK || data == null) return null;
+        ArrayList<Uri> selected = new ArrayList<>();
+        try {
+            Uri[] parsed = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (parsed != null) {
+                for (Uri uri : parsed) if (uri != null && !selected.contains(uri)) selected.add(uri);
+            }
+        } catch (Exception error) {
+            Log.w("TeamVachaFileChooser", "Fotoauswahl konnte nicht vollständig gelesen werden", error);
+        }
+        android.content.ClipData clips = data.getClipData();
+        if (clips != null) {
+            for (int i = 0; i < clips.getItemCount(); i++) {
+                Uri uri = clips.getItemAt(i).getUri();
+                if (uri != null && !selected.contains(uri)) selected.add(uri);
+            }
+        }
+        Uri single = data.getData();
+        if (single != null && !selected.contains(single)) selected.add(single);
+        if (selected.isEmpty()) return null;
+        if (params != null && params.getMode() != WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE && selected.size() > 1) {
+            return new Uri[]{selected.get(0)};
+        }
+        return selected.toArray(new Uri[0]);
     }
 
     private void deliverNativePhotos() {
