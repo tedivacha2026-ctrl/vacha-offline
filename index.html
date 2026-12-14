@@ -276,6 +276,7 @@ function renderAiVisualQueue(products,legacy){
  const batchGroup=el('select');batchGroup.setAttribute('aria-label','Produktgruppe für ausgewählte Artikel');batchGroup.append(new Option('Produktgruppe für Auswahl wählen',''));
  for(const [value,title] of [["Beauty_PersonalCare","Pflege / Kosmetik"],["Food_Snacks","Lebensmittel / Snacks"],["Household_Cleaning","Wasch- und Reinigungsmittel"],["Pet_Food","Tierfutter"]])batchGroup.append(new Option(title,value));
  const batchButton=btn('Auswahl bestätigen',()=>{},'good');
+ const selectAllButton=btn('Alle auswählen ('+candidates.length+')',()=>{for(const sample of candidates)aiVisualSelections.add(sample.image);host.querySelectorAll('.ai-bulk-select input').forEach(input=>input.checked=true);updateBatchUi()},'secondary');
  const clearButton=btn('Auswahl aufheben',()=>{aiVisualSelections.clear();host.querySelectorAll('.ai-bulk-select input').forEach(input=>input.checked=false);updateBatchUi()},'secondary');
  function updateBatchUi(){
   const count=candidates.filter(sample=>aiVisualSelections.has(sample.image)).length;
@@ -283,6 +284,8 @@ function renderAiVisualQueue(products,legacy){
   batchButton.textContent=count?'Zuordnung für '+count+' Artikel bestätigen':'Auswahl bestätigen';
   batchButton.disabled=!count||!batchGroup.value;
   clearButton.disabled=!count;
+  selectAllButton.disabled=count===candidates.length;
+  selectAllButton.textContent=count===candidates.length?'Alle ausgewählt':'Alle auswählen ('+candidates.length+')';
  }
  batchGroup.onchange=updateBatchUi;
  batchButton.onclick=act(async()=>{
@@ -325,7 +328,7 @@ function renderAiVisualQueue(products,legacy){
   async function predictVisual(){retryButton.hidden=true;retryButton.disabled=true;select.options[0].textContent='KI-Vorschlag wird berechnet …';status.textContent='Lokale Bild-KI wird gestartet …';let prediction=aiVisualSuggestionCache.get(sample.image);if(!prediction){prediction=window.vachaClassifyProductPhotos?window.vachaClassifyProductPhotos([{data:sample.image,role:sample.role||'front'}]).then(result=>({result})).catch(error=>({error:String(error?.message||error).slice(0,240)})):Promise.resolve({error:'Das lokale Bild-KI-Modul ist nicht geladen.'});aiVisualSuggestionCache.set(sample.image,prediction)}try{const outcome=await prediction;if(!card.isConnected)return;if(outcome?.result){const result=outcome.result;if(!manuallyChanged)select.value=result.label;status.textContent='KI-Vorschlag: '+result.name+' ('+Math.round(result.confidence*100)+' %). Bitte prüfen und bei Bedarf ändern.';confirmButton.textContent='KI-Vorschlag prüfen & bestätigen'}else{select.options[0].textContent='Produktgruppe auswählen';status.textContent='KI-Erkennung fehlgeschlagen: '+(outcome?.error||'Unbekannter Fehler')+' Du kannst die Gruppe manuell auswählen.';retryButton.hidden=false}}finally{retryButton.disabled=false}}
   void predictVisual()
  }
- batchPanel.append(batchCount,batchGroup,batchButton,clearButton);host.append(batchPanel);updateBatchUi();
+ batchPanel.append(batchCount,selectAllButton,batchGroup,batchButton,clearButton);host.append(batchPanel);updateBatchUi();
  if(visible.length<candidates.length){const more=btn('Ältere Bilder laden ('+(candidates.length-visible.length)+' verbleibend)',()=>{aiVisualPageLimit=Math.min(candidates.length,aiVisualPageLimit+24);host.dataset.queueSignature='';renderAiVisualQueue(products,legacy)},'secondary');more.classList.add('ai-older-button');host.append(more)}
 }
 
