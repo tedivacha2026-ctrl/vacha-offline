@@ -1086,13 +1086,18 @@ async function addFiles(files){
  for(let i=0;i<incoming.length;i++){const f=incoming[i],data=await compress(f),role=photoGalleryDraft.length===0?'front':photoGalleryDraft.length===1?'code':photoGalleryDraft.length===2?'date':'all';photoGalleryDraft.push({name:f.name||('Foto '+(photoGalleryDraft.length+1)),role,data})}
  if(!photoDraft){const first=photoGalleryDraft.find(x=>x.role==='front')||photoGalleryDraft[0];if(first){photoDraft=first.data;$('preview').src=first.data;$('preview').hidden=false}}
  drawGallery();
- const seen=[];for(const p of photoGalleryDraft){const codes=await barcodeListFromPhoto(p.data);for(const id of codes)if(id&&!seen.includes(id))seen.push(id)}
- const primaryBefore=$('ean').value.trim(),secondaryBefore=$('eanSecondary').value.trim();
- if(seen.length===1&&!primaryBefore){if(await openKnownArticle(seen[0]))return;$('ean').value=seen[0];const catalog=await completeFromCatalog(seen[0]);msg('Barcode '+seen[0]+' erkannt.'+(catalog?' Produktdaten ergänzt.':' Bitte Artikelname und Inhalt prüfen.'))}
- else if(seen.length>1){let primary=primaryBefore;if(!primary){primary=seen[0];$('ean').value=primary}if(!secondaryBefore){const second=seen.find(code=>code!==primary);if(second)$('eanSecondary').value=second}msg('Mehrere Barcodes erkannt und in die Barcodefelder übernommen. Bitte beide Nummern am Produkt prüfen.')}
+ const added=photoGalleryDraft.slice(-incoming.length),barcodeTarget=editing;
+ void (async()=>{
+  const seen=[];for(const p of added){const codes=await barcodeListFromPhoto(p.data);for(const id of codes)if(id&&!seen.includes(id))seen.push(id)}
+  if(editing!==barcodeTarget||$('edit').hidden)return;
+  const primaryBefore=$('ean').value.trim(),secondaryBefore=$('eanSecondary').value.trim();
+  if(seen.length===1&&!primaryBefore){if(await openKnownArticle(seen[0]))return;$('ean').value=seen[0];const catalog=await completeFromCatalog(seen[0]);msg('Barcode '+seen[0]+' erkannt.'+(catalog?' Produktdaten ergänzt.':' Bitte Artikelname und Inhalt prüfen.'))}
+  else if(seen.length>1){let primary=primaryBefore;if(!primary){primary=seen[0];$('ean').value=primary}if(!secondaryBefore){const second=seen.find(code=>code!==primary);if(second)$('eanSecondary').value=second}msg('Mehrere Barcodes erkannt und in die Barcodefelder übernommen. Bitte beide Nummern am Produkt prüfen.')}
+ })().catch(()=>{});
  if(navigator.onLine&&!$('edit').hidden&&editing&&!$('name').value.trim()&&!autoNameLookupStarted){
   const target=editing,front=photoGalleryDraft.find(p=>p.role==='front')||photoGalleryDraft[0];
   if(front?.data){autoNameLookupStarted=true;void analyseProductPhotos({automatic:true,nameOnly:true,target,photos:[front.data]}).catch(e=>{if(editing===target&&!$('edit').hidden&&!$('name').value.trim())msg('Das Produktfoto ist gespeichert. Gemini konnte den Namen gerade nicht sicher erkennen. Du kannst es mit dem Gemini-Button erneut versuchen oder den Namen eingeben.',true)})}
+ }
   }catch(e){
     status.textContent=e.message||'Das MHD konnte nicht gelesen werden.';
     throw e;
