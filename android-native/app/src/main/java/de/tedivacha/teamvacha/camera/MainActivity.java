@@ -457,6 +457,10 @@ public final class MainActivity extends Activity {
                         if (data != null && data.getData() != null) results = new Uri[]{data.getData()};
                     }
                 }
+                if (resultCode == RESULT_OK && (results == null || results.length == 0)) {
+                    Toast.makeText(this, "Die Galerie hat keine Fotos an die App zurückgegeben. Bitte erneut auswählen.", Toast.LENGTH_LONG).show();
+                    Log.w("TeamVachaFileChooser", "Galerie-Auswahl war erfolgreich, enthielt aber keine lesbaren Foto-URIs");
+                }
                 callback.onReceiveValue(results);
             }
             return;
