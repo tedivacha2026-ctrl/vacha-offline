@@ -849,8 +849,8 @@ function datesFromGemini(value){
   while((match=full.exec(text))!==null)add(match[2]);
   const iso=/\b(20\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g;
   while((match=iso.exec(text))!==null)add(match[3]+'.'+match[2]+'.'+match[1]);
-  const monthYear=/\b(0?[1-9]|1[0-2])[./-](20\d{2}|\d{2})\b/g;
-  while((match=monthYear.exec(text))!==null)add(match[1]+'.'+match[2]);
+  const monthYear=/(?:^|[^0-9.])((?:0?[1-9]|1[0-2])[./-](?:20\d{2}|\d{2}))(?!\d)/g;
+  while((match=monthYear.exec(text))!==null)add(match[1]);
  }
  return found
 }
@@ -889,7 +889,7 @@ async function analyseProductPhotos(options={}){
   if(r.mhd){
    const currentRaw=$('dates').value.trim(),currentDates=datesFromGemini(currentRaw),proposedDates=datesFromGemini(r.mhd);
    if(currentDates.length){const normalized=currentDates.map(fmt).join('; ');if(currentRaw!==normalized){$('dates').value=normalized;changed.push('MHD geprüft')}}
-   else if(!currentRaw&&proposedDates.length){$('dates').value=proposedDates.map(fmt).join('; ');changed.push('MHD')}
+   else if(proposedDates.length){$('dates').value=proposedDates.map(fmt).join('; ');changed.push(currentRaw?'MHD geprüft':'MHD')}
    else if(!proposedDates.length)msg('Gemini konnte Name und Artikeldaten prüfen, aber kein gültiges MHD bestätigen. Bitte das Datum manuell kontrollieren.',true)
   }
   label();
@@ -1092,88 +1092,7 @@ async function addFiles(files){
  else if(seen.length>1){let primary=primaryBefore;if(!primary){primary=seen[0];$('ean').value=primary}if(!secondaryBefore){const second=seen.find(code=>code!==primary);if(second)$('eanSecondary').value=second}msg('Mehrere Barcodes erkannt und in die Barcodefelder übernommen. Bitte beide Nummern am Produkt prüfen.')}
  if(navigator.onLine&&!$('edit').hidden&&editing&&!$('name').value.trim()&&!autoNameLookupStarted){
   const target=editing,front=photoGalleryDraft.find(p=>p.role==='front')||photoGalleryDraft[0];
-  if(front?.data){autoNameLookupStarted=true;try{await analyseProductPhotos({automatic:true,nameOnly:true,target,photos:[front.data]})}catch(e){if(editing===target&&!$('edit').hidden)msg('Das Produktfoto ist gespeichert. Gemini konnte den Namen gerade nicht sicher erkennen. Du kannst es mit dem Gemini-Button erneut versuchen oder den Namen eingeben.',true)}}
- }
-}
-async function recognizeDedicatedMhd(){const p=dedicatedMhdPhoto;if(!p)return;const epoch=++mhdPhotoEpoch,field=$('dates'),initial=field.value;$('mhdPhotoRead').disabled=true;$('mhdPhotoStatus').textContent='Datum wird lokal erkannt …';try{let result;try{if(!window.vachaReadMhdPhoto)throw Error('Lokale OCR nicht geladen');result=await window.vachaReadMhdPhoto(p.data)}catch(e){if(epoch!==mhdPhotoEpoch)return;if(navigator.onLine){$('mhdPhotoStatus').textContent='Lokale OCR nicht verfügbar. Datum bitte eingeben oder erneut versuchen.';}else $('mhdPhotoStatus').textContent='Offline-Erkennung nicht verfügbar. Datum bitte eingeben.';return}if(epoch!==mhdPhotoEpoch||dedicatedMhdPhoto!==p)return;p.ocrText=result.raw||'';const candidates=[...new Set((result.dates||[]).map(v=>{try{return date(v)}catch(e){return ''}}).filter(Boolean))];if(candidates.length===1){const printedMonth=(result.dates||[]).find(v=>/^\d{1,2}[./-]\d{4}$/.test(v)&&date(v)===candidates[0]);const proposal=fmt(candidates[0]);if(field.value===initial&&!initial.trim()){field.value=printedMonth||proposal;$('mhdPhotoStatus').textContent='Vorschlag: '+proposal+' · Bitte am Foto prüfen und dann speichern.';}else $('mhdPhotoStatus').textContent='Erkannt: '+proposal+' · Bitte eingegebenes Datum prüfen.';}else $('mhdPhotoStatus').textContent=candidates.length?'Mehrere mögliche Daten: '+candidates.map(fmt).join(', ')+' · Bitte genau eines eingeben.':'Kein eindeutiges Datum erkannt. Bitte manuell eingeben. Das Foto bleibt als Lernbeispiel erhalten.';}finally{if(epoch===mhdPhotoEpoch)$('mhdPhotoRead').disabled=false}}
-async function mhdContrastView(data){let bitmap;try{bitmap=await createImageBitmap(await(await fetch(data)).blob());const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return '';ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height),pixels=frame.data,hist=new Uint32Array(256),luma=new Uint8Array(pixels.length/4);for(let i=0,j=0;i<pixels.length;i+=4,j++){const y=Math.max(0,Math.min(255,Math.round(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2])));luma[j]=y;hist[y]++}const count=luma.length,lowTarget=Math.floor(count*.01),highTarget=Math.floor(count*.99);let cumulative=0,low=0,high=255;for(let i=0;i<256;i++){cumulative+=hist[i];if(cumulative>=lowTarget){low=i;break}}cumulative=0;for(let i=255;i>=0;i--){cumulative+=hist[i];if(cumulative>=count-highTarget){high=i;break}}if(high-low<20)return '';const range=high-low;for(let i=0,j=0;i<pixels.length;i+=4,j++){const value=Math.max(0,Math.min(255,Math.round((luma[j]-low)*255/range)));pixels[i]=pixels[i+1]=pixels[i+2]=value}ctx.putImageData(frame,0,0);return canvas.toDataURL('image/jpeg',.88)}catch(e){return ''}finally{if(bitmap)bitmap.close()}}
-async function recognizeMhdWithGemini(){
-  const p=dedicatedMhdPhoto;
-  if(!p)throw Error('Bitte zuerst ein MHD-Foto auswählen.');
-  if(!navigator.onLine)throw Error('Gemini benötigt eine Internetverbindung. Bitte Netz prüfen.');
-  const button=$('mhdGeminiRead'),status=$('mhdGeminiStatus'),field=$('dates');
-  button.disabled=true;
-  status.textContent='Foto wird für die Datumserkennung aufbereitet …';
-  try{
-    const contrast=await mhdContrastView(p.data);
-    if(dedicatedMhdPhoto!==p)return;
-    const photos=contrast&&contrast!==p.data?[p.data,contrast]:[p.data];
-    status.textContent=photos.length>1?'Gemini prüft Original und kontrastverstärkte Ansicht …':'Gemini liest nur das MHD-Datum …';
-    const result=await api('analyse',{photos,mode:'mhd'});
-    if(dedicatedMhdPhoto!==p)return;
-    const rawValues=[];
-    const collect=(value,depth=0)=>{
-      if(depth>6||value==null)return;
-      if(typeof value==='string'||typeof value==='number'){rawValues.push(String(value));return}
-      if(Array.isArray(value)){value.forEach(item=>collect(item,depth+1));return}
-      if(typeof value!=='object')return;
-      for(const [key,item] of Object.entries(value)){
-        if(/^(mhd|mhdDate|date|dates|dateText|datum|expiry|expiryDate|expiry_date|expirationDate|expiration_date|bestBefore|best_before|best_before_date|detectedDate|value|text|raw|rawText|fullText|ocrText|result|response|data|output|candidates|message)$/i.test(key)||/(mhd|date|datum|expiry|expiration|best.?before)/i.test(key))collect(item,depth+1);
-      }
-    };
-    collect(result);
-    const localText=String(p.ocrText||'');
-    const parseCandidate=raw=>{
-      const token=String(raw||'').trim().replace(/^[^0-9]+|[^0-9]+$/g,'');
-      if(!token)return '';
-      try{return date(token)}catch(e){}
-      if(/^\d{8}$/.test(token)){
-        try{return date(token.slice(0,2)+'.'+token.slice(2,4)+'.'+token.slice(4))}catch(e){}
-      }
-      const textual=String(raw||'').match(/(?:^|\b)(\d{1,2})\.?\s*(jan(?:uar)?|feb(?:ruar)?|märz|maerz|apr(?:il)?|mai|jun(?:i)?|jul(?:i)?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?|january|february|march|april|june|july|august|september|october|november|december)\.?\s+(20\d{2})(?:\b|$)/i);
-      if(textual){
-        const months=['jan','feb','mär','mae','apr','mai','jun','jul','aug','sep','okt','nov','dez'];
-        const name=textual[2].toLowerCase();
-        const idx=months.findIndex(m=>name.startsWith(m));
-        if(idx>=0)try{return date(textual[1]+'.'+String(idx+1).padStart(2,'0')+'.'+textual[3])}catch(e){}
-      }
-      return '';
-    };
-    const extract=source=>{
-      const found=[];
-      const add=raw=>{const parsed=parseCandidate(raw);if(parsed&&!found.includes(parsed))found.push(parsed)};
-      add(source);
-      const patterns=[
-        /(?:^|[^0-9])(\d{1,2}[.\/-]\d{1,2}[.\/-](?:\d{2}|\d{4}))(?!\d)/g,
-        /(?:^|[^0-9])(\d{1,2}[.\/-](?:19|20)\d{2})(?!\d)/g,
-        /(?:^|[^0-9])(\d{6}|\d{8})(?!\d)/g,
-        /(?:^|\b)(\d{1,2}\.?\s*(?:jan(?:uar)?|feb(?:ruar)?|märz|maerz|apr(?:il)?|mai|jun(?:i)?|jul(?:i)?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?|january|february|march|april|june|july|august|september|october|november|december)\.?\s+20\d{2})(?:\b|$)/gi
-      ];
-      for(const pattern of patterns){pattern.lastIndex=0;let match;while((match=pattern.exec(String(source||'')))!==null)add(match[1])}
-      const isoPattern=/\b(20\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g;
-      isoPattern.lastIndex=0;let isoMatch;
-      while((isoMatch=isoPattern.exec(String(source||'')))!==null)add(isoMatch[3]+'.'+isoMatch[2]+'.'+isoMatch[1]);
-      return found;
-    };
-    const geminiCandidates=[...new Set(rawValues.flatMap(extract))];
-    const localCandidates=extract(localText);
-    const candidates=geminiCandidates.length?geminiCandidates:[...new Set(localCandidates)];
-    if(candidates.length!==1){
-      status.textContent=candidates.length
-        ?'Mehrere mögliche Daten erkannt: '+candidates.map(fmt).join(', ')+'. Bitte das richtige Datum selbst eintragen.'
-        :'Kein eindeutiges MHD gelesen. Bitte Foto zuschneiden, heller und gerade aufnehmen oder das Datum manuell eintragen. Das Foto bleibt erhalten.';
-      return;
-    }
-    const iso=candidates[0],proposal=fmt(iso);
-    const existing=field.value.split(/[;\n]+/).map(value=>{try{return date(value.trim())}catch(e){return ''}}).filter(Boolean);
-    if(existing.includes(iso)){
-      status.textContent='Erkannt: '+proposal+' · Dieses Datum ist bereits eingetragen.';
-      return;
-    }
-    field.value=field.value.trim()?field.value.trim()+'; '+proposal:proposal;
-    p.confirmedDate=iso;
-    p.role='date';
-    status.textContent=(geminiCandidates.length?'Gemini':'Lokale Texterkennung')+' hat das MHD ergänzt: '+proposal+' · Bitte am Foto prüfen und dann speichern.';
+  if(front?.data){autoNameLookupStarted=true;void analyseProductPhotos({automatic:true,nameOnly:true,target,photos:[front.data]}).catch(e=>{if(editing===target&&!$('edit').hidden&&!$('name').value.trim())msg('Das Produktfoto ist gespeichert. Gemini konnte den Namen gerade nicht sicher erkennen. Du kannst es mit dem Gemini-Button erneut versuchen oder den Namen eingeben.',true)})}
   }catch(e){
     status.textContent=e.message||'Das MHD konnte nicht gelesen werden.';
     throw e;
