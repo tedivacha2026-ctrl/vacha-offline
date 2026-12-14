@@ -246,10 +246,10 @@ async function aiImportLearningFile(input){
    for(const x of legacy){if(!old.some(y=>y.photo===x.photo&&y.correctLabel===x.correctLabel)){old.push(x);addedL++}}
    n.aiLegacyExamples=old;
   });
-  $('aiLegacyStatus').textContent='Neu übernommen: '+addedP+' Produkt-, '+addedM+' MHD- und '+addedL+' Kategoriebeispiele. Bestehende Daten blieben erhalten.';
+  $('aiLegacyStatus').textContent='Datei enthielt '+p.length+' Produkt-, '+m.length+' MHD- und '+(l.length+(Array.isArray(raw.aiLegacyExamples)?raw.aiLegacyExamples.length:0))+' Kategorieeinträge. Neu übernommen: '+addedP+' Produkt-, '+addedM+' MHD- und '+addedL+' Kategoriebeispiele. Bereits vorhanden oder doppelt: '+((products.length-addedP)+(mhds.length-addedM)+(legacy.length-addedL))+' gültige Beispiele. Nicht importierbar: '+((p.length-products.length)+(m.length-mhds.length)+(l.length+(Array.isArray(raw.aiLegacyExamples)?raw.aiLegacyExamples.length:0)-legacy.length))+' Einträge. Vorhandene Daten blieben erhalten.';
  }finally{input.value=''}
 }
-const aiVisualSuggestionCache=new Map(),aiVisualSelections=new Set();
+const aiVisualSuggestionCache=new Map(),aiVisualSelections=new Set();let aiVisualPageLimit=24;
 function renderAiVisualQueue(products,legacy){
  const host=$('aiVisualQueue');if(!host)return;
  const labelled=new Set(legacy.map(x=>x.photo).filter(Boolean)),candidates=[],seen=new Set(),articles=new Map((S.articles||[]).map(a=>[String(a.id),a]));
@@ -263,12 +263,13 @@ function renderAiVisualQueue(products,legacy){
    add({id:'photo-'+id+'-'+(photo?.name||''),barcode:id,name:article.name,image:photo?.data,role:photo?.role||'front'});
   }
  }
- const visible=candidates.slice(-24).reverse(),visibleImages=new Set(visible.map(x=>x.image));
- for(const image of [...aiVisualSelections])if(!visibleImages.has(image))aiVisualSelections.delete(image);
+ const candidateImages=new Set(candidates.map(x=>x.image));
+ for(const image of [...aiVisualSelections])if(!candidateImages.has(image))aiVisualSelections.delete(image);
+ const visible=candidates.slice(-aiVisualPageLimit).reverse();
  const signature=candidates.map(x=>String(x.id||'')+'|'+x.barcode+'|'+x.image.length+'|'+x.name).join('::');
  if(host.dataset.queueSignature===signature)return;host.dataset.queueSignature=signature;host.replaceChildren();
  if(!candidates.length){host.append(el('small','Keine unbeschrifteten Produktbilder gefunden. Es werden lokale KI-Beispiele und gespeicherte Artikel-Produktfotos durchsucht. Für noch nicht geladene Serverfotos oben „Bestehenden Lernbestand übernehmen“ antippen.'));return}
- host.append(el('small',candidates.length+' unbeschriftete Produktbilder gefunden'+(candidates.length>24?' · zeige die neuesten 24':'')));
+ host.append(el('small',candidates.length+' noch unzugeordnete Produktbilder · '+legacy.length+' Gruppenzuordnungen bereits bestätigt'+(visible.length<candidates.length?' · aktuell '+visible.length+' Bilder geladen':'')));
  const batchPanel=el('div',null,'ai-batch-panel');
  batchPanel.append(el('b','Mehrere Artikel gemeinsam zuordnen'),el('small','Bilder markieren, eine Produktgruppe wählen und einmal bestätigen.'));
  const batchCount=el('small','0 Artikel ausgewählt','ai-batch-count');
@@ -277,7 +278,7 @@ function renderAiVisualQueue(products,legacy){
  const batchButton=btn('Auswahl bestätigen',()=>{},'good');
  const clearButton=btn('Auswahl aufheben',()=>{aiVisualSelections.clear();host.querySelectorAll('.ai-bulk-select input').forEach(input=>input.checked=false);updateBatchUi()},'secondary');
  function updateBatchUi(){
-  const count=visible.filter(sample=>aiVisualSelections.has(sample.image)).length;
+  const count=candidates.filter(sample=>aiVisualSelections.has(sample.image)).length;
   batchCount.textContent=count+' Artikel ausgewählt';
   batchButton.textContent=count?'Zuordnung für '+count+' Artikel bestätigen':'Auswahl bestätigen';
   batchButton.disabled=!count||!batchGroup.value;
@@ -286,7 +287,7 @@ function renderAiVisualQueue(products,legacy){
  batchGroup.onchange=updateBatchUi;
  batchButton.onclick=act(async()=>{
   if(!aiAdminAllowed())throw Error('Administratoranmeldung abgelaufen.');
-  const selected=visible.filter(sample=>aiVisualSelections.has(sample.image)),category=batchGroup.value;
+  const selected=candidates.filter(sample=>aiVisualSelections.has(sample.image)),category=batchGroup.value;
   if(!selected.length)throw Error('Bitte zuerst die Artikelbilder markieren.');
   if(!category)throw Error('Bitte die gemeinsame Produktgruppe auswählen.');
   const stamp=new Date().toISOString();
@@ -325,6 +326,7 @@ function renderAiVisualQueue(products,legacy){
   void predictVisual()
  }
  batchPanel.append(batchCount,batchGroup,batchButton,clearButton);host.append(batchPanel);updateBatchUi();
+ if(visible.length<candidates.length){const more=btn('Ältere Bilder laden ('+(candidates.length-visible.length)+' verbleibend)',()=>{aiVisualPageLimit=Math.min(candidates.length,aiVisualPageLimit+24);host.dataset.queueSignature='';renderAiVisualQueue(products,legacy)},'secondary');more.classList.add('ai-older-button');host.append(more)}
 }
 
 function renderMergeSelectedSummary(){
