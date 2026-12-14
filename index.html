@@ -855,6 +855,7 @@ async function analyseProductPhotos(options={}){
   if(Array.isArray(r.barcodes))r.barcodes.forEach(addBarcode);
   addBarcode(r.barcode);addBarcode(r.secondaryBarcode);addBarcode(r.barcode2);
   if(window.vachaBarcodesFromPhoto){for(const photo of photoGalleryDraft){try{for(const code of await window.vachaBarcodesFromPhoto(photo.data))addBarcode(code)}catch(e){}}}
+  if(epoch!==productAnalysisEpoch||editing!==target||$('edit').hidden)return;
   const primaryBefore=$('ean').value.trim(),secondaryBefore=$('eanSecondary').value.trim();
   if(!primaryBefore){const code=barcodes.find(value=>value!==secondaryBefore);if(code){$('ean').value=code;changed.push('Barcode')}}
   const primary=$('ean').value.trim();
