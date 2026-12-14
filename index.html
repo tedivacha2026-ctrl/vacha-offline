@@ -859,7 +859,7 @@ async function analyseProductPhotos(options={}){
  const sourcePhotos=options.photos||productPhotosForGemini();
  if(!sourcePhotos.length)throw Error('Bitte zuerst Produktfotos auswählen.');
  if(!navigator.onLine)throw Error('Gemini benötigt eine Internetverbindung. Bitte Netz prüfen; die lokale Erkennung funktioniert weiterhin.');
- const maxSide=nameOnly?1500:1800,quality=nameOnly?.78:.82;
+ const maxSide=nameOnly?1500:1800,quality=nameOnly?0.78:0.82;
  $('aiAnalyze').disabled=!automatic;
  msg(automatic?'Gemini sucht den Artikelnamen aus dem ersten Produktfoto …':'Gemini prüft die ausgewählten Produktfotos …');
  try{
