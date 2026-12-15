@@ -643,7 +643,7 @@ function mergeArticlePhotoArchive(n,id,photos){
  for(const p of [...(record.gallery||[]),...(photos||[])]){
   if(!aiStockImage(p?.data))continue;
   const old=archive.find(x=>x.data===p.data);
-  const role=['front','code','date','all','auto'].includes(p.role)?p.role:'all';
+  const role=['front','code','date','content','all','auto'].includes(p.role)?p.role:'all';
   if(old){if(p.ocrText&&!old.ocrText)old.ocrText=p.ocrText;if(role==='date'||old.role==='all'||old.role==='auto')old.role=role;if(p.confirmedDate)old.confirmedDate=p.confirmedDate;}
   else archive.push({name:p.name||'Gespeichertes Foto',role,data:p.data,ocrText:p.ocrText||'',confirmedDate:p.confirmedDate||''});
  }
@@ -880,11 +880,11 @@ async function analyseProductPhotos(){
   if(r.quantity!==undefined&&r.quantity!==null&&Number(r.quantity)>0)set('quantity',r.quantity,'Inhalt');
   if(['g','kg','ml','l'].includes(String(r.unit||'').toLowerCase())){$('unit').value=String(r.unit).toLowerCase();changed.push('Einheit')}
   if(!r.quantity&&window.vachaReadProductText&&window.vachaInferContentFromText){
-   try{const texts=await window.vachaReadProductText(photoGalleryDraft),weight=window.vachaInferContentFromText(texts.join('\\n'),r.price);if(weight){set('quantity',weight.amount,'Inhalt aus Grundpreis');if(['g','kg','ml','l'].includes(weight.unit)){$('unit').value=weight.unit;changed.push('Einheit')}}}catch(e){}
+   try{const contentPhotos=photoGalleryDraft.filter(photo=>photo.role==='content'),texts=await window.vachaReadProductText(contentPhotos.length?contentPhotos:photoGalleryDraft),weight=window.vachaInferContentFromText(texts.join('\\n'),r.price);if(weight){set('quantity',weight.amount,'Inhalt aus Grundpreis');if(['g','kg','ml','l'].includes(weight.unit)){$('unit').value=weight.unit;changed.push('Einheit')}}}catch(e){}
   }
   if(r.mhd)set('dates',String(r.mhd).replace(/,/g,'.'),'MHD');
   label();
-  if(r.roles&&Array.isArray(r.roles)){r.roles.forEach((role,i)=>{if(photoGalleryDraft[i]&&['front','code','date','all','auto'].includes(role))photoGalleryDraft[i].role=role});drawGallery()}
+  if(r.roles&&Array.isArray(r.roles)){r.roles.forEach((role,i)=>{if(photoGalleryDraft[i]&&['front','code','date','content','all','auto'].includes(role))photoGalleryDraft[i].role=role});drawGallery()}
   if(changed.length)msg('Erkannt und übernommen: '+changed.join(', ')+(r.note?' · '+r.note:''));else msg('Auf den Fotos waren keine sicheren Produktdaten lesbar.'+(r.note?' '+r.note:''),true)
  }catch(e){if(e?.name==='AbortError')throw Error('Gemini hat zu lange nicht geantwortet. Bitte Verbindung prüfen und erneut versuchen.');if(e instanceof TypeError)throw Error('Gemini-Server nicht erreichbar. Bitte Internetverbindung prüfen; die lokale Erkennung funktioniert weiterhin.');throw e}
  finally{$('aiAnalyze').disabled=false}
@@ -1042,7 +1042,7 @@ $('mergeArticles').onclick=act(async()=>{
 // Galerie und lokale Barcodeerkennung.
 (function(){
 'use strict';
-const $=id=>document.getElementById(id), roles=[['front','Produktfoto'],['code','Barcode'],['date','MHD / Datumsstempel'],['all','Alles / Zusatzfoto']];
+const $=id=>document.getElementById(id), roles=[['front','Produktfoto'],['code','Barcode'],['date','MHD / Datumsstempel'],['content','Inhalt / Grundpreis'],['all','Alles / Zusatzfoto']];
 let cropIndex=-1,cropSource='',cropRect=null,cropStart=null,cropTarget='product';
 let cameraStream=null,cameraCapture=null,cameraTrack=null,cameraTarget='product',cameraFallback=false,cameraZoomTimer=0,cameraFocusTimer=0;
 async function waitForCameraFrame(video,timeoutMs=12000){const ready=()=>video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0;if(ready()){if(video.requestVideoFrameCallback)await new Promise(resolve=>video.requestVideoFrameCallback(()=>resolve()));return}await new Promise((resolve,reject)=>{let done=false;const finish=(err)=>{if(done)return;done=true;clearInterval(poll);clearTimeout(timer);['loadedmetadata','loadeddata','canplay','playing'].forEach(type=>video.removeEventListener(type,check));err?reject(err):resolve()};const check=()=>{if(ready())finish()};['loadedmetadata','loadeddata','canplay','playing'].forEach(type=>video.addEventListener(type,check));const poll=setInterval(check,100),timer=setTimeout(()=>finish(Error('Live-Kamerabild wurde nicht bereit. Bitte Kameraberechtigung prüfen oder Galerie/Einzelaufnahme verwenden.')),timeoutMs);check()});if(video.requestVideoFrameCallback)await new Promise(resolve=>video.requestVideoFrameCallback(()=>resolve()))}
