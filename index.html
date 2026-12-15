@@ -1032,7 +1032,8 @@ $('mergeArticles').onclick=act(async()=>{
   if(navigator.onLine){sourceShared=await loadSharedArticleArchive(sourceId);targetShared=await loadSharedArticleArchive(targetId)}
   if(source.photoKey&&!sourceRecord.data){const data=await api('photo',{id:sourceId});if(data)sourceRecord.data=data}
   if(target.photoKey&&!targetRecord.data){const data=await api('photo',{id:targetId});if(data)targetRecord.data=data}
-  const result=await api('mergeArticles',{sourceId,targetId,mergeId:uid(),adminToken});
+  const mergeSecondaryBarcode=articleCode(target.secondaryBarcode)||([articleCode(source.id),articleCode(source.secondaryBarcode)].find(code=>/^\d{8,14}$/.test(code)&&code!==articleCode(target.id))||'');
+  const result=await api('mergeArticles',{sourceId,targetId,mergeId:uid(),adminToken,secondaryBarcode:mergeSecondaryBarcode});
   serverMergeCommitted=true;
   const preserved=await preserveMergedArticleData(source,target,sourceRecord,targetRecord,sourceShared,targetShared);
   const missingFields=['price','deposit','quantity','unit'].filter(key=>(source[key]!==''&&source[key]!=null)&&(target[key]===''||target[key]==null));
