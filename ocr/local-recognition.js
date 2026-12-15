@@ -112,7 +112,7 @@
     const prices = [], deposits = [], basePrices = [];
     for (let i = 0; i < lines.length; i++) {
       const context = lines[i] + ' ' + (lines[i + 1] || '');
-      const byUnit = context.match(/\b(kg|kilogramm|l|liter)\s*[=:]\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|EUR)?/i);
+      const byUnit = context.match(/\b(kg|kilogramm|l|liter)\s*[=≡≈:]\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|EUR)?/i);
       const bySlash = context.match(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|EUR)\s*(?:\/|pro)\s*(kg|l)\b/i);
       const base = byUnit || bySlash;
       if (base) {
