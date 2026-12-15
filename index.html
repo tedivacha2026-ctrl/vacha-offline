@@ -975,7 +975,7 @@ function dedupeMergePhotos(...groups){
  return out
 }
 async function preserveMergedArticleData(source,target,sourceRecord,targetRecord,sourceShared,targetShared){
- const targetId=target.id,sourceId=source.id,missing=value=>value===''||value==null;
+ const targetId=target.id,sourceId=source.id,missing=value=>value===''||value==null,sourceCode=articleCode(source.id),targetCode=articleCode(target.id),mergedSecondaryBarcode=articleCode(target.secondaryBarcode)||([sourceCode,articleCode(source.secondaryBarcode)].find(code=>/^\d{8,14}$/.test(code)&&code!==targetCode)||'');
  let uploadMainPhoto='';
  await update(n=>{
   n.photos=n.photos||{};
@@ -998,12 +998,12 @@ async function preserveMergedArticleData(source,target,sourceRecord,targetRecord
   const learningPhotos=dedupeMergePhotos(from.archive||[],from.gallery||[],sourceShared||[]).filter(photo=>photo.role!=='date').map(photo=>({...photo,sharedKey:''}));
   if(learningPhotos.length)addProductLearning(n,{id:targetId,name:source.name,quantity:source.quantity,unit:source.unit,price:source.price,deposit:source.deposit},learningPhotos,'merged-duplicate');
   const fill=(current,value)=>missing(current)&&!missing(value)?value:current;
-  const merged={...target,price:fill(target.price,source.price),deposit:fill(target.deposit,source.deposit)};
+  const merged={...target,secondaryBarcode:mergedSecondaryBarcode,price:fill(target.price,source.price),deposit:fill(target.deposit,source.deposit)};
   if(missing(target.quantity)&&!missing(source.quantity)){merged.quantity=source.quantity;merged.unit=source.unit||target.unit}
-  const changed=['price','deposit','quantity','unit'].some(key=>String(merged[key]??'')!==String(target[key]??''));
+  const changed=['price','deposit','quantity','unit','secondaryBarcode'].some(key=>String(merged[key]??'')!==String(target[key]??''));
   if(changed){
-   n.articles=(n.articles||[]).map(article=>article.id===targetId?{...article,price:merged.price,deposit:merged.deposit,quantity:merged.quantity,unit:merged.unit}:article);
-   n.queue.push({uid:uid(),type:'adminArticle',localId:targetId,data:{...merged,secondaryBarcode:target.secondaryBarcode||'',mhds:[],who:who()},base:{name:target.name,quantity:target.quantity,unit:target.unit,price:target.price,deposit:target.deposit}})
+   n.articles=(n.articles||[]).map(article=>article.id===targetId?{...article,secondaryBarcode:merged.secondaryBarcode,price:merged.price,deposit:merged.deposit,quantity:merged.quantity,unit:merged.unit}:article);
+   n.queue.push({uid:uid(),type:'adminArticle',localId:targetId,data:{...merged,secondaryBarcode:merged.secondaryBarcode||'',mhds:[],who:who()},base:{name:target.name,quantity:target.quantity,unit:target.unit,price:target.price,deposit:target.deposit}})
   }
   if(uploadMainPhoto)n.queue.push({uid:uid(),type:'photo',localId:targetId,data:{id:targetId,basePhoto:target.photoKey||'',photo:uploadMainPhoto}})
   n.articleMergeHistory=Array.isArray(n.articleMergeHistory)?n.articleMergeHistory:[];
@@ -1017,6 +1017,7 @@ $('mergeArticles').onclick=act(async()=>{
  const sourceId=$('mergeSource').value,targetId=$('mergeTarget').value,source=view().arts.find(a=>a.id===sourceId),target=view().arts.find(a=>a.id===targetId);
  if(!source||!target)throw Error('Bitte Duplikat und Originalartikel auswählen.');
  if(sourceId===targetId)throw Error('Duplikat und Original müssen verschieden sein.');
+ const mergeCodes=[source.id,source.secondaryBarcode,target.id,target.secondaryBarcode].map(articleCode).filter(code=>/^\d{8,14}$/.test(code));if(new Set(mergeCodes).size>2)throw Error('Diese Artikel haben zusammen mehr als zwei unterschiedliche Barcodes. Bitte erst die Barcodes prüfen; es wird nichts zusammengeführt.');
  if(source.local)throw Error('Dieser Artikel ist noch nicht synchronisiert und kann noch nicht zusammengeführt werden. Bitte zuerst „Jetzt synchronisieren“.');
  const pendingIds=new Set([sourceId,targetId]),pendingMergeOps=S.queue.filter(o=>pendingIds.has(String(o.localId||''))||pendingIds.has(String(o.data?.id||'')));
  if(pendingMergeOps.length)throw Error('Für einen der ausgewählten Artikel gibt es noch offene Aufträge. Bitte diese zuerst synchronisieren und danach erneut zusammenführen.');
@@ -1033,7 +1034,7 @@ $('mergeArticles').onclick=act(async()=>{
   const result=await api('mergeArticles',{sourceId,targetId,mergeId:uid(),adminToken});
   const preserved=await preserveMergedArticleData(source,target,sourceRecord,targetRecord,sourceShared,targetShared);
   const missingFields=['price','deposit','quantity','unit'].filter(key=>(source[key]!==''&&source[key]!=null)&&(target[key]===''||target[key]==null));
-  status.textContent=result.mhdCount+' MHD-Datensätze übertragen ('+(sourceDates.join(', ')||'keine')+'). '+(missingFields.length?'Fehlende Stammdaten werden ergänzt. ':'')+(preserved.uploadedMainPhoto?'Das Produktfoto wird zum Original übertragen. ':'Fotos und Lernbeispiele wurden übernommen. ')+'Duplikat „'+result.sourceName+'“ entfernt.';
+  status.textContent=result.mhdCount+' MHD-Datensätze übertragen ('+(sourceDates.join(', ')||'keine')+'). Die Barcodes '+[targetCode,sourceCode].filter(code=>/^\d{8,14}$/.test(code)).join(' und ')+' bleiben am Original erhalten. '+(missingFields.length?'Fehlende Stammdaten werden ergänzt. ':'')+(preserved.uploadedMainPhoto?'Das Produktfoto wird zum Original übertragen. ':'Fotos und Lernbeispiele wurden übernommen. ')+'Duplikat „'+result.sourceName+'“ entfernt.';
   msg('Artikel zusammengeführt. Datenabgleich läuft.');
   await sync();renderArticleMergeOptions();suggestArticleMergeTarget()
  }catch(error){status.textContent=String(error.message||error);throw error}
