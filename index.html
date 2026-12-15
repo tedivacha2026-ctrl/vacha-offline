@@ -854,49 +854,37 @@ function datesFromGemini(value){
  }
  return found
 }
-async function analyseProductPhotos(options={}){
- const target=options.target||editing,epoch=++productAnalysisEpoch,automatic=!!options.automatic,nameOnly=!!options.nameOnly;
- const sourcePhotos=options.photos||productPhotosForGemini();
- if(!sourcePhotos.length)throw Error('Bitte zuerst Produktfotos auswählen.');
+async function analyseProductPhotos(){
+ const fotos=photoGalleryDraft.map(p=>p.data).filter(Boolean);
+ if(!fotos.length)throw Error('Bitte zuerst Produktfotos auswählen.');
+ if(fotos.length>5)throw Error('Bitte höchstens 5 Fotos verwenden.');
  if(!navigator.onLine)throw Error('Gemini benötigt eine Internetverbindung. Bitte Netz prüfen; die lokale Erkennung funktioniert weiterhin.');
- const maxSide=nameOnly?1500:1800,quality=nameOnly?0.78:0.82;
- $('aiAnalyze').disabled=!automatic;
- msg(automatic?'Gemini sucht den Artikelnamen aus dem ersten Produktfoto …':'Gemini prüft die ausgewählten Produktfotos …');
+ $('aiAnalyze').disabled=true;msg('Gemini liest die Produktfotos …');
  try{
-  const photos=await Promise.all(sourcePhotos.map(data=>prepareGeminiPhoto(data,maxSide,quality)));
-  const r=await api('analyse',{photos,mode:'product'});
-  if(epoch!==productAnalysisEpoch||editing!==target||$('edit').hidden)return;
+  const r=await api('analyse',{photos:fotos,mode:'product'});
   if(r.groupMismatch)throw Error('Die Fotos zeigen offenbar verschiedene Artikel. Bitte nur Fotos desselben Artikels auswählen.');
   let changed=[];
   const set=(id,value,label)=>{if(value!==undefined&&value!==null&&String(value).trim()!==''){$(id).value=id==='dates'?String(value).replace(/,/g,'.'):String(value).replace('.',',');changed.push(label)}};
-  if(nameOnly){
-   const proposal=String(r.name||'').trim();
-   if(proposal&&!$('name').value.trim()){set('name',proposal,'Artikelname');msg('Gemini hat den Artikelnamen erkannt: '+proposal+(r.note?' · '+r.note:''))}
-   else if(!proposal)msg('Gemini konnte keinen sicheren Artikelnamen lesen. Bitte den Gemini-Button erneut versuchen oder den Namen eingeben.',true);
-   return
-  }
   set('name',r.name,'Name');
   const barcodes=[],addBarcode=value=>{const code=articleCode(String(value||'').trim());if(/^\d{8,14}$/.test(code)&&!barcodes.includes(code))barcodes.push(code)};
-  if(Array.isArray(r.barcodes))r.barcodes.forEach(addBarcode);addBarcode(r.barcode);addBarcode(r.secondaryBarcode);addBarcode(r.barcode2);
-  if(window.vachaBarcodesFromPhoto){for(const photo of photoGalleryDraft){try{for(const code of await window.vachaBarcodesFromPhoto(photo.data))addBarcode(code)}catch(e){}}}
-  if(epoch!==productAnalysisEpoch||editing!==target||$('edit').hidden)return;
+  if(Array.isArray(r.barcodes))r.barcodes.forEach(addBarcode);
+  addBarcode(r.barcode);addBarcode(r.secondaryBarcode);addBarcode(r.barcode2);
+  if(window.vachaBarcodesFromPhoto){
+   for(const photo of photoGalleryDraft){try{for(const code of await window.vachaBarcodesFromPhoto(photo.data))addBarcode(code)}catch(e){}}
+  }
   const primaryBefore=$('ean').value.trim(),secondaryBefore=$('eanSecondary').value.trim();
   if(!primaryBefore){const code=barcodes.find(value=>value!==secondaryBefore);if(code){$('ean').value=code;changed.push('Barcode')}}
-  const primary=$('ean').value.trim();if(!secondaryBefore){const code=barcodes.find(value=>value!==primary);if(code){$('eanSecondary').value=code;changed.push('zweiter Barcode')}}
+  const primary=$('ean').value.trim();
+  if(!secondaryBefore){const code=barcodes.find(value=>value!==primary);if(code){$('eanSecondary').value=code;changed.push('zweiter Barcode')}}
   set('price',r.price,'Preis');set('deposit',r.deposit,'Pfand');
   if(r.quantity!==undefined&&r.quantity!==null&&Number(r.quantity)>0)set('quantity',r.quantity,'Inhalt');
   if(['g','kg','ml','l'].includes(String(r.unit||'').toLowerCase())){$('unit').value=String(r.unit).toLowerCase();changed.push('Einheit')}
-  if(r.mhd){
-   const currentRaw=$('dates').value.trim(),currentDates=datesFromGemini(currentRaw),proposedDates=datesFromGemini(r.mhd);
-   if(currentDates.length){const normalized=currentDates.map(fmt).join('; ');if(currentRaw!==normalized){$('dates').value=normalized;changed.push('MHD geprüft')}}
-   else if(proposedDates.length){$('dates').value=proposedDates.map(fmt).join('; ');changed.push(currentRaw?'MHD geprüft':'MHD')}
-   else if(!proposedDates.length)msg('Gemini konnte Name und Artikeldaten prüfen, aber kein gültiges MHD bestätigen. Bitte das Datum manuell kontrollieren.',true)
-  }
+  if(r.mhd)set('dates',String(r.mhd).replace(/,/g,'.'),'MHD');
   label();
   if(r.roles&&Array.isArray(r.roles)){r.roles.forEach((role,i)=>{if(photoGalleryDraft[i]&&['front','code','date','all','auto'].includes(role))photoGalleryDraft[i].role=role});drawGallery()}
   if(changed.length)msg('Erkannt und übernommen: '+changed.join(', ')+(r.note?' · '+r.note:''));else msg('Auf den Fotos waren keine sicheren Produktdaten lesbar.'+(r.note?' '+r.note:''),true)
  }catch(e){if(e?.name==='AbortError')throw Error('Gemini hat zu lange nicht geantwortet. Bitte Verbindung prüfen und erneut versuchen.');if(e instanceof TypeError)throw Error('Gemini-Server nicht erreichbar. Bitte Internetverbindung prüfen; die lokale Erkennung funktioniert weiterhin.');throw e}
- finally{if(epoch===productAnalysisEpoch)$('aiAnalyze').disabled=false}
+ finally{$('aiAnalyze').disabled=false}
 }
 async function sync(){if(!ready||syncing||!navigator.onLine||!employeeSignedIn())return;syncing=true;render();try{if(S.queue.some(o=>o.error&&expiredAuthError(o.error))){await requestEmployeeReauth();await update(n=>{for(const op of n.queue)if(op.error&&expiredAuthError(op.error))op.error=''});}const initial=S.queue.filter(o=>!o.error&&!o.depends).map(o=>o.uid);for(const key of initial){const o=S.queue.find(x=>x.uid===key);if(!o)continue;try{const r=await api('push',{op:o.type==='adminArticle'?{...o,adminToken}:o});await update(n=>{n.queue=n.queue.filter(x=>x.uid!==key);for(const x of n.queue)if(x.depends===key){x.depends='';x.data.id=r.id;x.localId=r.id;}if(o.type==='article'&&r.id&&o.localId!==r.id){if(n.photos[o.localId]){const old=n.photos[o.localId];n.photos[r.id]={...old,...(n.photos[r.id]||{})};mergeArticlePhotoArchive(n,r.id,[...(old.archive||[]),...(old.gallery||[])]);delete n.photos[o.localId]}for(const x of [...(n.ownAiExamples||[]),...(n.mhdLearningExamples||[])])if(x.barcode===o.localId)x.barcode=r.id}})}catch(e){if(!e.server)throw e;await update(n=>{const x=n.queue.find(a=>a.uid===key);if(x)x.error=e.message})}}// Nach Artikelbestätigung freigegebene Fotos ebenfalls übertragen.
 const next=S.queue.filter(o=>!o.error&&!o.depends&&o.type==='photo');for(const o of next){try{await api('push',{op:o});await update(n=>{n.queue=n.queue.filter(x=>x.uid!==o.uid)})}catch(e){if(!e.server)throw e;await update(n=>{const x=n.queue.find(a=>a.uid===o.uid);if(x)x.error=e.message})}}const snap=await api('snapshot');if(!Array.isArray(snap.articles)||!Array.isArray(snap.rows))throw Error('Ungültige Serverdaten');await update(n=>{const mergedSources=new Set((n.articleMergeHistory||[]).map(h=>String(h.sourceId||'')).filter(Boolean));n.articles=snap.articles.filter(article=>!mergedSources.has(String(article.id)));n.rows=snap.rows.filter(row=>!mergedSources.has(String(row.id)));n.idCorrections=n.idCorrections||{};for(const [oldId,newId] of Object.entries(n.idCorrections))if(!n.queue.some(o=>o.type==='barcode'&&o.data.oldId===oldId&&o.data.newId===newId))delete n.idCorrections[oldId];n.fristen=snap.fristen;n.serverAt=snap.at||null;n.at=new Date().toISOString();if(n.config.aiStockEnabled)aiStockAddCached(n)});void syncSharedLearning().catch(e=>console.warn('Gemeinsamer Lernspeicher-Abgleich fehlgeschlagen',e));msg(S.queue.length?'Abgleich abgeschlossen – offene Konflikte/Aufträge prüfen.':'Synchronisiert – auch Änderungen anderer Mitarbeiter geladen.',!!S.queue.length)}catch(e){if(hasBackgroundSyncWork(S))void registerBackgroundQueueSync();const m=e&&(/Failed to fetch|NetworkError|Load failed/i.test(e.message||'')||e.name==='TypeError')?'Verbindung zur Apps-Script-Schnittstelle nicht lesbar. Häufige Ursache: CORS/Google-Weiterleitung oder falsche /exec-Bereitstellung. URL und Berechtigung prüfen; lokale Aufträge bleiben erhalten.':(e.message||e)+'. Lokale Aufträge bleiben erhalten.';msg('Abgleich nicht bestätigt: '+m,true)}finally{syncing=false;render()}}
@@ -1094,10 +1082,90 @@ async function addFiles(files){
   if(seen.length===1&&!primaryBefore){if(await openKnownArticle(seen[0]))return;$('ean').value=seen[0];const catalog=await completeFromCatalog(seen[0]);msg('Barcode '+seen[0]+' erkannt.'+(catalog?' Produktdaten ergänzt.':' Bitte Artikelname und Inhalt prüfen.'))}
   else if(seen.length>1){let primary=primaryBefore;if(!primary){primary=seen[0];$('ean').value=primary}if(!secondaryBefore){const second=seen.find(code=>code!==primary);if(second)$('eanSecondary').value=second}msg('Mehrere Barcodes erkannt und in die Barcodefelder übernommen. Bitte beide Nummern am Produkt prüfen.')}
  })().catch(()=>{});
- if(navigator.onLine&&!$('edit').hidden&&editing&&!$('name').value.trim()&&!autoNameLookupStarted){
-  const target=editing,front=photoGalleryDraft.find(p=>p.role==='front')||photoGalleryDraft[0];
-  if(front?.data){autoNameLookupStarted=true;void analyseProductPhotos({automatic:true,nameOnly:true,target,photos:[front.data]}).catch(e=>{if(editing===target&&!$('edit').hidden&&!$('name').value.trim())msg('Das Produktfoto ist gespeichert. Gemini konnte den Namen gerade nicht sicher erkennen. Du kannst es mit dem Gemini-Button erneut versuchen oder den Namen eingeben.',true)})}
- }
+  }catch(e){
+    status.textContent=e.message||'Das MHD konnte nicht gelesen werden.';
+    throw e;
+  }finally{
+    button.disabled=!navigator.onLine||dedicatedMhdPhoto!==p;
+  }
+}
+async function recognizeMhdWithGemini(){
+  const p=dedicatedMhdPhoto;
+  if(!p)throw Error('Bitte zuerst ein MHD-Foto auswählen.');
+  if(!navigator.onLine)throw Error('Gemini benötigt eine Internetverbindung. Bitte Netz prüfen.');
+  const button=$('mhdGeminiRead'),status=$('mhdGeminiStatus'),field=$('dates');
+  button.disabled=true;
+  status.textContent='Foto wird für die Datumserkennung aufbereitet …';
+  try{
+    const contrast=await mhdContrastView(p.data);
+    if(dedicatedMhdPhoto!==p)return;
+    const photos=contrast&&contrast!==p.data?[p.data,contrast]:[p.data];
+    status.textContent=photos.length>1?'Gemini prüft Original und kontrastverstärkte Ansicht …':'Gemini liest nur das MHD-Datum …';
+    const result=await api('analyse',{photos,mode:'mhd'});
+    if(dedicatedMhdPhoto!==p)return;
+    const rawValues=[];
+    const collect=(value,depth=0)=>{
+      if(depth>6||value==null)return;
+      if(typeof value==='string'||typeof value==='number'){rawValues.push(String(value));return}
+      if(Array.isArray(value)){value.forEach(item=>collect(item,depth+1));return}
+      if(typeof value!=='object')return;
+      for(const [key,item] of Object.entries(value)){
+        if(/^(mhd|mhdDate|date|dates|dateText|datum|expiry|expiryDate|expiry_date|expirationDate|expiration_date|bestBefore|best_before|best_before_date|detectedDate|value|text|raw|rawText|fullText|ocrText|result|response|data|output|candidates|message)$/i.test(key)||/(mhd|date|datum|expiry|expiration|best.?before)/i.test(key))collect(item,depth+1);
+      }
+    };
+    collect(result);
+    const localText=String(p.ocrText||'');
+    const parseCandidate=raw=>{
+      const token=String(raw||'').trim().replace(/^[^0-9]+|[^0-9]+$/g,'');
+      if(!token)return '';
+      try{return date(token)}catch(e){}
+      if(/^\d{8}$/.test(token)){
+        try{return date(token.slice(0,2)+'.'+token.slice(2,4)+'.'+token.slice(4))}catch(e){}
+      }
+      const textual=String(raw||'').match(/(?:^|\b)(\d{1,2})\.?\s*(jan(?:uar)?|feb(?:ruar)?|märz|maerz|apr(?:il)?|mai|jun(?:i)?|jul(?:i)?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?|january|february|march|april|june|july|august|september|october|november|december)\.?\s+(20\d{2})(?:\b|$)/i);
+      if(textual){
+        const months=['jan','feb','mär','mae','apr','mai','jun','jul','aug','sep','okt','nov','dez'];
+        const name=textual[2].toLowerCase();
+        const idx=months.findIndex(m=>name.startsWith(m));
+        if(idx>=0)try{return date(textual[1]+'.'+String(idx+1).padStart(2,'0')+'.'+textual[3])}catch(e){}
+      }
+      return '';
+    };
+    const extract=source=>{
+      const found=[];
+      const add=raw=>{const parsed=parseCandidate(raw);if(parsed&&!found.includes(parsed))found.push(parsed)};
+      add(source);
+      const patterns=[
+        /(?:^|[^0-9])(\d{1,2}[.\/-]\d{1,2}[.\/-](?:\d{2}|\d{4}))(?!\d)/g,
+        /(?:^|[^0-9])(\d{1,2}[.\/-](?:19|20)\d{2})(?!\d)/g,
+        /(?:^|[^0-9])(\d{6}|\d{8})(?!\d)/g,
+        /(?:^|\b)(\d{1,2}\.?\s*(?:jan(?:uar)?|feb(?:ruar)?|märz|maerz|apr(?:il)?|mai|jun(?:i)?|jul(?:i)?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?|january|february|march|april|june|july|august|september|october|november|december)\.?\s+20\d{2})(?:\b|$)/gi
+      ];
+      for(const pattern of patterns){pattern.lastIndex=0;let match;while((match=pattern.exec(String(source||'')))!==null)add(match[1])}
+      const isoPattern=/\b(20\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g;
+      isoPattern.lastIndex=0;let isoMatch;
+      while((isoMatch=isoPattern.exec(String(source||'')))!==null)add(isoMatch[3]+'.'+isoMatch[2]+'.'+isoMatch[1]);
+      return found;
+    };
+    const geminiCandidates=[...new Set(rawValues.flatMap(extract))];
+    const localCandidates=extract(localText);
+    const candidates=geminiCandidates.length?geminiCandidates:[...new Set(localCandidates)];
+    if(candidates.length!==1){
+      status.textContent=candidates.length
+        ?'Mehrere mögliche Daten erkannt: '+candidates.map(fmt).join(', ')+'. Bitte das richtige Datum selbst eintragen.'
+        :'Kein eindeutiges MHD gelesen. Bitte Foto zuschneiden, heller und gerade aufnehmen oder das Datum manuell eintragen. Das Foto bleibt erhalten.';
+      return;
+    }
+    const iso=candidates[0],proposal=fmt(iso);
+    const existing=field.value.split(/[;\n]+/).map(value=>{try{return date(value.trim())}catch(e){return ''}}).filter(Boolean);
+    if(existing.includes(iso)){
+      status.textContent='Erkannt: '+proposal+' · Dieses Datum ist bereits eingetragen.';
+      return;
+    }
+    field.value=field.value.trim()?field.value.trim()+'; '+proposal:proposal;
+    p.confirmedDate=iso;
+    p.role='date';
+    status.textContent=(geminiCandidates.length?'Gemini':'Lokale Texterkennung')+' hat das MHD ergänzt: '+proposal+' · Bitte am Foto prüfen und dann speichern.';
   }catch(e){
     status.textContent=e.message||'Das MHD konnte nicht gelesen werden.';
     throw e;
