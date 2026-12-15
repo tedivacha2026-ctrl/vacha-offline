@@ -89,7 +89,7 @@
       if (unit === 'dl') { amount *= 100; unit = 'ml'; }
       if (amount > 0 && amount <= 100000 && ['g', 'kg', 'ml', 'l'].includes(unit)) {
         const net = /netto|net\s*(?:weight|wt|content)|inhalt|füllmenge|gewicht|net\s*quantity/i.test(line);
-        weights.push({ amount, unit, score: (net ? 10 : 0) + Math.min(amount, 5000) });
+        weights.push({ amount, unit, net, score: (net ? 10 : 0) + Math.min(amount, 5000) });
       }
     });
     weights.sort((a, b) => b.score - a.score);
@@ -128,9 +128,9 @@
       const value = raw.replace('.', ',');
       if (pfand) deposits.push(value); else if (/[€]|\bEUR\b/i.test(context)) prices.push(value);
     }
-    let weight = weights[0] || null;
+    let weight = weights.find(item => item.net) || weights[0] || null;
     const sale = Number(String(retailPriceHint || prices[0] || '').replace(',', '.').replace(/[^0-9.]/g, ''));
-    if (!weight && basePrices.length && sale > 0) {
+    if ((!weight || !weight.net) && basePrices.length && sale > 0) {
       const base = basePrices[0], amount = sale / base.amount * 1000;
       if (Number.isFinite(amount) && amount > 0 && amount <= 100000) {
         const unit = base.unit === 'kg' ? (amount >= 1000 ? 'kg' : 'g') : (amount >= 1000 ? 'l' : 'ml');
@@ -145,14 +145,16 @@
     const worker = await getWorker(statusId);
     let text = '';
     const t0 = performance.now();
-    for (let i = 0; i < photos.length; i++) {
-      report(statusId, 'Lokal: lese Foto ' + (i + 1) + ' von ' + photos.length + ' …');
-      const result = await readImage(worker, photos[i].data);
-      photos[i].ocrText = result.data.text || '';
+    const contentPhotos = photos.filter(photo => photo.role === 'content');
+    const textPhotos = contentPhotos.length ? contentPhotos : photos;
+    for (let i = 0; i < textPhotos.length; i++) {
+      report(statusId, contentPhotos.length ? 'Lokal: lese Inhaltsfoto ' + (i + 1) + ' von ' + textPhotos.length + ' …' : 'Lokal: lese Foto ' + (i + 1) + ' von ' + textPhotos.length + ' …');
+      const result = await readImage(worker, textPhotos[i].data);
+      textPhotos[i].ocrText = result.data.text || '';
       text += '\n' + (result.data.text || '');
-      if (photos[i].role === 'date') text += '\nMHD ';
+      if (textPhotos[i].role === 'date') text += '\nMHD ';
     }
-    const fields = parseText(text, photos);
+    const fields = parseText(text, textPhotos);
     for (const photo of photos) {
       if (!fields.barcode && window.vachaBarcodeFromPhoto) {
         try { fields.barcode = await window.vachaBarcodeFromPhoto(photo.data) || ''; } catch (_) {}
