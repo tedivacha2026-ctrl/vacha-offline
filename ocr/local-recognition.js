@@ -59,7 +59,7 @@
     return String(d).padStart(2, '0') + '.' + String(m).padStart(2, '0') + '.' + y;
   }
 
-  function parseText(text, photos) {
+  function parseText(text, photos, retailPriceHint = '') {
     const lines = text.split(/[\r\n]+/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const nameLines = lines.map((line, index) => {
       const letters = (line.match(/[a-zäöüß]/gi) || []).length;
@@ -109,19 +109,35 @@
       }
     }
 
-    const prices = [], deposits = [];
+    const prices = [], deposits = [], basePrices = [];
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const context = line + ' ' + (lines[i + 1] || '');
-      const match = context.match(/(?:€\s*(\d{1,3}[.,]\d{2})|(\d{1,3}[.,]\d{2})\s*(?:€|EUR))/i);
+      const context = lines[i] + ' ' + (lines[i + 1] || '');
+      const byUnit = context.match(/\b(kg|kilogramm|l|liter)\s*[=:]\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|EUR)?/i);
+      const bySlash = context.match(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|EUR)\s*(?:\/|pro)\s*(kg|l)\b/i);
+      const base = byUnit || bySlash;
+      if (base) {
+        const unit = byUnit ? (/^(?:kg|kilogramm)$/i.test(base[1]) ? 'kg' : 'l') : base[2].toLowerCase();
+        const value = Number(String(byUnit ? base[2] : base[1]).replace(',', '.'));
+        if (value > 0) basePrices.push({unit, amount:value});
+      }
+      const match = context.match(/(?:€\s*(\d{1,3}(?:[.,]\d{1,2})?)|(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|EUR))/i);
       const pfand = /pfand|deposit|mehrweg/i.test(context);
       const numericPfand = pfand && !match ? context.match(/(\d{1,2}[.,]\d{2})/) : null;
       const raw = match ? (match[1] || match[2]) : numericPfand?.[1];
-      if (!raw) continue;
+      if (!raw || base) continue;
       const value = raw.replace('.', ',');
       if (pfand) deposits.push(value); else if (/[€]|\bEUR\b/i.test(context)) prices.push(value);
     }
-    return { name, weight: weights[0] || null, dates, price: prices[0] || '', deposit: deposits[0] || '' };
+    let weight = weights[0] || null;
+    const sale = Number(String(retailPriceHint || prices[0] || '').replace(',', '.').replace(/[^0-9.]/g, ''));
+    if (!weight && basePrices.length && sale > 0) {
+      const base = basePrices[0], amount = sale / base.amount * 1000;
+      if (Number.isFinite(amount) && amount > 0 && amount <= 100000) {
+        const unit = base.unit === 'kg' ? (amount >= 1000 ? 'kg' : 'g') : (amount >= 1000 ? 'l' : 'ml');
+        weight = {amount: unit === 'kg' || unit === 'l' ? Math.round(amount) / 1000 : Math.round(amount), unit, derived:true};
+      }
+    }
+    return { name, weight, dates, price: prices[0] || '', deposit: deposits[0] || '', basePrice: basePrices[0] || null };
   }
 
   async function recognize(photos, statusId) {
@@ -244,6 +260,7 @@
     const result = await readImage(worker, data);
     return result.data.text || '';
   };
+  window.vachaInferContentFromText = function(text, retailPrice) { return parseText(String(text || ''), [], retailPrice).weight || null; };
   window.vachaReadProductText = async function(photos) {
     const worker = await getWorker('localOcrStatus');
     const results=[];
