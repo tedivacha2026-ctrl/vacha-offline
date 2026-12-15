@@ -878,6 +878,9 @@ async function analyseProductPhotos(){
   if(!secondaryBefore){const code=barcodes.find(value=>value!==primary);if(code){$('eanSecondary').value=code;changed.push('zweiter Barcode')}}
   set('price',r.price,'Preis');set('deposit',r.deposit,'Pfand');
   if(r.quantity!==undefined&&r.quantity!==null&&Number(r.quantity)>0)set('quantity',r.quantity,'Inhalt');
+  else if(window.vachaReadProductText&&window.vachaInferContentFromText){
+   try{const texts=await window.vachaReadProductText(photoGalleryDraft),weight=window.vachaInferContentFromText(texts.join('\\n'),r.price);if(weight){set('quantity',weight.amount,'Inhalt aus Grundpreis');if(['g','kg','ml','l'].includes(weight.unit)&&!$('unit').value){$('unit').value=weight.unit;changed.push('Einheit')}}}catch(e){}
+  }
   if(['g','kg','ml','l'].includes(String(r.unit||'').toLowerCase())){$('unit').value=String(r.unit).toLowerCase();changed.push('Einheit')}
   if(r.mhd)set('dates',String(r.mhd).replace(/,/g,'.'),'MHD');
   label();
