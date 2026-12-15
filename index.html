@@ -879,8 +879,8 @@ async function analyseProductPhotos(){
   set('price',r.price,'Preis');set('deposit',r.deposit,'Pfand');
   if(r.quantity!==undefined&&r.quantity!==null&&Number(r.quantity)>0)set('quantity',r.quantity,'Inhalt');
   if(['g','kg','ml','l'].includes(String(r.unit||'').toLowerCase())){$('unit').value=String(r.unit).toLowerCase();changed.push('Einheit')}
-  else if(window.vachaReadProductText&&window.vachaInferContentFromText){
-   try{const texts=await window.vachaReadProductText(photoGalleryDraft),weight=window.vachaInferContentFromText(texts.join('\\n'),r.price);if(!r.quantity&&weight){set('quantity',weight.amount,'Inhalt aus Grundpreis');if(['g','kg','ml','l'].includes(weight.unit)){$('unit').value=weight.unit;changed.push('Einheit')}}}catch(e){}
+  if(!r.quantity&&window.vachaReadProductText&&window.vachaInferContentFromText){
+   try{const texts=await window.vachaReadProductText(photoGalleryDraft),weight=window.vachaInferContentFromText(texts.join('\\n'),r.price);if(weight){set('quantity',weight.amount,'Inhalt aus Grundpreis');if(['g','kg','ml','l'].includes(weight.unit)){$('unit').value=weight.unit;changed.push('Einheit')}}}catch(e){}
   }
   if(r.mhd)set('dates',String(r.mhd).replace(/,/g,'.'),'MHD');
   label();
