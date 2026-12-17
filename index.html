@@ -1196,7 +1196,7 @@ $('mergeArticles').onclick=act(async()=>{
   await update(n=>{n.mergeAttemptIds=n.mergeAttemptIds||{};if(!n.mergeAttemptIds[attemptKey])n.mergeAttemptIds[attemptKey]=uid()});
   const mergeId=S.mergeAttemptIds[attemptKey];
   serverRequestStarted=true;
-  const result=await api('mergeArticles',{sourceId,targetId,mergeId,adminToken,secondaryBarcode:mergeSecondaryBarcode});
+  const result=await api('mergeArticles',{sourceId,targetId,mergeId,adminToken,who:S.config.who?.trim()||'Teamleitung',secondaryBarcode:mergeSecondaryBarcode});
   serverMergeCommitted=true;
   stage='Lokale Fotos und Lernbeispiele übernehmen';
   const preserved=await preserveMergedArticleData(source,target,sourceRecord,targetRecord,sourceShared,targetShared);
