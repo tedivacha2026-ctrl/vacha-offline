@@ -23,6 +23,7 @@ public final class MainActivity extends Activity {
 
     private WebView webView;
     private NativeCameraBridge bridge;
+    private NativeLabelPrinter labelPrinter;
     private ArrayList<String> pendingPaths;
 
     @Override
@@ -60,8 +61,10 @@ public final class MainActivity extends Activity {
             }
         });
 
+        labelPrinter = new NativeLabelPrinter(this, webView);
         bridge = new NativeCameraBridge();
         webView.addJavascriptInterface(bridge, "TeamVachaNativeCamera");
+        webView.addJavascriptInterface(labelPrinter, "TeamVachaNativePrinter");
         setContentView(new FrameLayout(this) {{ addView(webView); }});
         webView.loadUrl(APP_URL);
     }
@@ -130,6 +133,14 @@ public final class MainActivity extends Activity {
         bridge.setPhotos(paths);
         pendingPaths = paths;
         deliverNativePhotos();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NativeLabelPrinter.PERMISSION_REQUEST && labelPrinter != null) {
+            labelPrinter.onPermissionResult();
+        }
     }
 
 }
