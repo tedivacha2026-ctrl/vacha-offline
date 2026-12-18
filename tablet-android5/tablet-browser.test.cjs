@@ -13,6 +13,33 @@ const server=http.createServer((req,res)=>{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
   try{
+    const mhd=await browser.newPage();
+    await mhd.addInitScript(()=>{
+      delete Element.prototype.prepend;
+      delete Element.prototype.replaceChildren;
+      delete NodeList.prototype.forEach;
+    });
+    await mhd.route('https://script.google.com/**',r=>r.abort());
+    await mhd.goto('http://127.0.0.1:'+server.address().port);
+    await mhd.waitForFunction(()=>typeof ready!=='undefined'&&ready&&!!db);
+    await mhd.evaluate(async()=>{
+      const state=empty(),id='1234567890123',now=new Date();
+      const date=days=>new Date(now.getTime()+days*86400000).toISOString().slice(0,10);
+      state.config={url:'https://script.google.com/macros/s/test/exec',code:'test',who:'Test'};
+      state.articles=[{id,name:'Test Cola',price:2,quantity:500,unit:'ml'}];
+      state.rows=[20,5,-2].map(n=>({id,date:date(n),active:true,status:'offen',version:1}));
+      await persist(state);
+    });
+    await mhd.reload();
+    await mhd.waitForFunction(()=>typeof ready!=='undefined'&&ready&&document.getElementById('mhdCountAll').textContent==='3');
+    await mhd.evaluate(()=>tab('mhd'));
+    for(const category of ['first','second','expired','all']){
+      await mhd.evaluate(c=>selectMhdCategory(c),category);
+      await mhd.waitForFunction(()=>document.querySelectorAll('#mrows .entry').length>0);
+      assert.equal(await mhd.locator('#mrows .entry').count(),category==='all'?3:1);
+    }
+    assert(!(await mhd.locator('#message').textContent()).includes('Anzeige konnte nicht'));
+    await mhd.close();
     for(const viewport of [{width:800,height:1280},{width:1280,height:800}]){
       const page=await browser.newPage({viewport,hasTouch:true});
       await page.goto('http://127.0.0.1:'+server.address().port);
