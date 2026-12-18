@@ -25,6 +25,7 @@ function addTabletButtonIcons(html) {
   }
   return html;
 }
+html = require('./tablet-photo-feature.cjs')(html);
 html = addTabletButtonIcons(html);
 html=patchTabletPresentation(html);
 html=require('./tablet-performance.cjs')(html);
