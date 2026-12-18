@@ -34,3 +34,5 @@ jobs:
           name: tablet-print-build
           path: ${{ runner.temp }}/print-build/*
           if-no-files-found: error
+
+# Rebuild with masked setup field.
