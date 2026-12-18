@@ -1,4 +1,34 @@
 (function(){
+  // WebView fetch is subject to cross-origin restrictions on Google redirects.
+  // Use the native transport for Apps Script POST requests only.
+  if(window.TabletScriptTransport && window.fetch){
+    var originalFetch=window.fetch, pending={}, sequence=0;
+    window.__tabletReply=function(id,status,body,error){
+      var p=pending[id]; if(!p)return;
+      delete pending[id]; if(p.signal && p.abort)p.signal.removeEventListener('abort',p.abort);
+      if(error){p.reject(new Error('Apps-Script-Verbindung: '+error));return;}
+      p.resolve({ok:status>=200&&status<300,status:status,
+        text:function(){return Promise.resolve(body);},
+        json:function(){return Promise.resolve().then(function(){
+          if(/^\s*</.test(body))throw new Error('Google liefert eine Webseite statt Daten. Bitte /exec-Adresse und Bereitstellungsrechte prüfen.');
+          return JSON.parse(body);
+        });}});
+    };
+    window.fetch=function(url,options){
+      if(typeof url!=='string'|| !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?[^#]*)?$/.test(url)
+          || !options || String(options.method||'GET').toUpperCase()!=='POST' || typeof options.body!=='string')
+        return originalFetch.apply(window,arguments);
+      return new Promise(function(resolve,reject){
+        var id=String(++sequence),signal=options.signal;
+        if(signal&&signal.aborted){reject(new Error('Abgebrochen'));return;}
+        var abort=function(){delete pending[id];reject(new Error('Abgebrochen'));};
+        pending[id]={resolve:resolve,reject:reject,signal:signal,abort:abort};
+        if(signal)signal.addEventListener('abort',abort);
+        try{window.TabletScriptTransport.post(id,url,options.body);}
+        catch(e){delete pending[id];if(signal)signal.removeEventListener('abort',abort);reject(e);}
+      });
+    };
+  }
   var E=Element.prototype;
   if(!E.matches)E.matches=E.webkitMatchesSelector||E.msMatchesSelector;
   if(!E.closest)E.closest=function(s){var n=this;while(n&&n.nodeType===1){if(n.matches(s))return n;n=n.parentElement;}return null;};
