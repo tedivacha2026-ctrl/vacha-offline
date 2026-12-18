@@ -1,5 +1,0 @@
-# Private product images, exports, and generated model candidates
-ml/data/
-ml/training-output/
-Team-Vacha-Lernbeispiele-*.json
-ml/vacha-product-model.tflite.previous
