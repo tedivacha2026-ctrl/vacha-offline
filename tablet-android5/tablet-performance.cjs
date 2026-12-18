@@ -49,7 +49,8 @@ module.exports = function optimizeTablet(html) {
   if(eventsStart<0||eventsEnd<0)throw Error('Foto-Auswahlereignisse fehlen');
   html=html.slice(0,eventsStart)+'tabletInstallCrop();'+html.slice(eventsEnd);
   const capture=require('fs').readFileSync(require('path').join(__dirname,'tablet-capture-fix.js'),'utf8');
-  html=html.replace('</head>','<script>'+capture+'</script><style>'+
+  replaceOnce('function cropPoint(e){',capture+'\nfunction cropPoint(e){');
+  html=html.replace('</head>','<style>'+
     '#cropModal,.tablet-series-modal{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;display:block;background:#142536;color:white;padding:16px 12px;overflow:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box}'+
     '#cropModal[hidden],.tablet-series-modal[hidden]{display:none!important}'+
     '#cropModal .crop-stage-wrap{display:block;text-align:center;overflow:hidden;margin:10px 0}'+
