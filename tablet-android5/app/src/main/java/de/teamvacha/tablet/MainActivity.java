@@ -15,6 +15,8 @@ public class MainActivity extends Activity {
     private ScriptTransport transport;
     private WebUpdates updates;
     private NativeLabelPrinter printer;
+    private NativeSeriesCamera seriesCamera;
+    int pendingCameraMax=5;
     private ValueCallback<Uri[]> files;
     private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
     private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.print.v1.photo/camera.jpg");
@@ -25,6 +27,8 @@ public class MainActivity extends Activity {
         transport = new ScriptTransport(web);
         web.addJavascriptInterface(transport, "TabletScriptTransport");
         printer = new NativeLabelPrinter(this);
+        seriesCamera = new NativeSeriesCamera(this);
+        web.addJavascriptInterface(seriesCamera, "TeamVachaNativeCamera");
         web.addJavascriptInterface(printer, "TeamVachaNativePrinter");
         web.addJavascriptInterface(updates, "TabletUpdates");
         WebSettings settings = web.getSettings();
@@ -92,8 +96,28 @@ public class MainActivity extends Activity {
         super.onResume();
         if (updates != null) updates.check();
     }
+    void cameraCallback(String js) {
+        runOnUiThread(() -> { if(web!=null) web.evaluateJavascript(js,null); });
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==NativeSeriesCamera.PERMISSION) {
+            if(results.length>0 && results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED) seriesCamera.launch(pendingCameraMax);
+            else cameraCallback("window.onTeamVachaNativeCaptureCancelled&&window.onTeamVachaNativeCaptureCancelled()");
+        }
+    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==NativeSeriesCamera.CAPTURE) {
+            if(result==RESULT_OK && data!=null) {
+                int count=Math.max(0,Math.min(5,data.getIntExtra("count",0)));
+                cameraCallback("window.onTeamVachaNativePhotosReady&&window.onTeamVachaNativePhotosReady("+count+")");
+            } else {
+                if(seriesCamera!=null)seriesCamera.clearPhotos();
+                cameraCallback("window.onTeamVachaNativeCaptureCancelled&&window.onTeamVachaNativeCaptureCancelled()");
+            }
+            return;
+        }
         if (request != 41 || files == null) return;
         Uri[] resultUris = null;
         if (result == RESULT_OK) {
