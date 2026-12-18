@@ -25,8 +25,7 @@ html=html.replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/gi,tag=>{
 });
 html=html.replace(/<script>([\s\S]*?)<\/script>/gi,(_,source)=>'<script>'+transpile(source).replace(/<\/script/gi,'<\\/script')+'</script>');
 html=html.replace(/<head([^>]*)>/i,'<head$1><script src="core.js"></script><script src="runtime.js"></script><script src="fetch.js"></script><script src="compat.js"></script>');
-html=html.replace('</head>','<style>body{min-width:0}.row,.two,.tabs,.stats{display:block!important}.row>* ,.two>*{margin-bottom:6px}.row button,.tabs button{width:100%}.row input[type=checkbox]{width:auto}.crop-modal{display:-webkit-flex;display:flex}.legacy-note{background:#fff3cd;color:#513c00;padding:10px;font:14px Arial}</style></head>');
-html=html.replace(/(<body[^>]*>)/i,'$1<div class="legacy-note">Tablet-Fassung · Offline-Speicherung und Gemini über die vorhandene Verbindung. Lokale KI und Bluetooth-Direktdruck können eingeschränkt sein.</div>');
+html=html.replace('</head>','<style>body{min-width:0}.row,.two,.tabs,.stats{display:block!important}.row>* ,.two>*{margin-bottom:6px}.row button,.tabs button{width:100%}.row input[type=checkbox]{width:auto}.crop-modal{display:-webkit-flex;display:flex}</style></head>');
 const tabletBuild = Number(process.env.GITHUB_RUN_NUMBER || 0);
 if (!Number.isSafeInteger(tabletBuild) || tabletBuild < 0) throw Error('Ungültiger Tablet-Stand');
 const updateUi=fs.readFileSync(path.join(__dirname,'tablet-update-ui.js'),'utf8').replace('__TABLET_BUILD__',String(tabletBuild));
