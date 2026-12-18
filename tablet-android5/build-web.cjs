@@ -29,8 +29,8 @@ html=html.replace('</head>','<style>body{min-width:0}.row,.two,.tabs,.stats{disp
 html=html.replace(/(<body[^>]*>)/i,'$1<div class="legacy-note">Tablet-Fassung · Offline-Speicherung und Gemini über die vorhandene Verbindung. Lokale KI und Bluetooth-Direktdruck können eingeschränkt sein.</div>');
 const tabletBuild = Number(process.env.GITHUB_RUN_NUMBER || 0);
 if (!Number.isSafeInteger(tabletBuild) || tabletBuild < 0) throw Error('Ungültiger Tablet-Stand');
-html=html.replace('<div class="legacy-note">Tablet-Fassung',
-  '<div class="legacy-note"><strong>Tablet-Stand '+tabletBuild+' · Update-Test</strong><br>Tablet-Fassung');
+const updateUi=fs.readFileSync(path.join(__dirname,'tablet-update-ui.js'),'utf8').replace('__TABLET_BUILD__',String(tabletBuild));
+html=html.replace('</head>','<script>'+transpile(updateUi)+'</script></head>');
 write('index.html',html);
 write('core.js',fs.readFileSync(require.resolve('core-js-bundle/minified.js')));
 write('runtime.js',fs.readFileSync(require.resolve('regenerator-runtime/runtime.js')));
