@@ -13,6 +13,7 @@ function transpile(source) {
 }
 let html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 html=require('./tablet-performance.cjs')(html);
+html=require('./tablet-mhd-barcode.cjs')(html);
 // Keep the configured endpoint available to login and sync without displaying it.
 html=html.replace(/<label>Web-App-Adresse \(endet auf \/exec\)<\/label>\s*<input id="url" type="url"[^>]*>/,
   '<input id="url" type="hidden">');
@@ -32,6 +33,11 @@ const updateUi=fs.readFileSync(path.join(__dirname,'tablet-update-ui.js'),'utf8'
 html=html.replace('</head>','<script>'+transpile(updateUi)+'</script></head>');
 const navigation=fs.readFileSync(path.join(__dirname,'tablet-navigation.js'),'utf8');
 html=html.replace('</head>','<script>'+transpile(navigation)+'</script></head>');
+const zxing=fs.readFileSync(require.resolve('@zxing/library/umd/index.min.js'),'utf8');
+let zxingEs5=zxing;
+try{acorn.parse(zxing,{ecmaVersion:5,allowReserved:true});}catch(e){zxingEs5=transpile(zxing);}
+const quickBarcode=fs.readFileSync(path.join(__dirname,'tablet-mhd-barcode.js'),'utf8');
+html=html.replace('</head>','<script>'+zxingEs5.replace(/<\/script/gi,'<\\/script')+'</script><script>'+transpile(quickBarcode)+'</script></head>');
 write('index.html',html);
 write('core.js',fs.readFileSync(require.resolve('core-js-bundle/minified.js')));
 write('runtime.js',fs.readFileSync(require.resolve('regenerator-runtime/runtime.js')));
