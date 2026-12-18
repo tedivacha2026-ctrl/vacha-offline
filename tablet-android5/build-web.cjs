@@ -12,6 +12,7 @@ function transpile(source) {
   return code;
 }
 let html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+html=require('./tablet-performance.cjs')(html);
 // Keep the configured endpoint available to login and sync without displaying it.
 html=html.replace(/<label>Web-App-Adresse \(endet auf \/exec\)<\/label>\s*<input id="url" type="url"[^>]*>/,
   '<input id="url" type="hidden">');
