@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="Team Vacha Kiosk" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
-        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask">
+    <application android:label="Team Vacha Kiosk Verwaltung" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+        <receiver android:name="de.teamvacha.kiosk.KioskAdminReceiver" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin"/>
+            <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter>
+        </receiver>
+        <activity android:name="de.teamvacha.kiosk.HomeActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.HOME"/>
