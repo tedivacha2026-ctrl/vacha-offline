@@ -18,6 +18,7 @@ const server=http.createServer((req,res)=>{
     await previews.waitForFunction(()=>typeof ready!=='undefined'&&ready&&!!db);
     async function setupPreviews(){
       await previews.evaluate(()=>{
+        S.config.url='test';
         window.photoCalls=0;window.photoActive=0;window.photoPeak=0;
         const c=document.createElement('canvas');c.width=200;c.height=300;
         c.getContext('2d').fillRect(0,0,200,300);const image=c.toDataURL('image/jpeg');
