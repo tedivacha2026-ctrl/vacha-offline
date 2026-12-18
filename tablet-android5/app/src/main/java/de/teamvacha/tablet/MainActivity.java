@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { if (url != null && url.startsWith(ORIGIN)) evaluatePrinterJavascript("(function(){var u=document.getElementById('url');if(u&&u.type==='hidden'){u.type='password';u.autocomplete='off';u.placeholder='https://script.google.com/macros/s/…/exec';var l=document.createElement('label');l.textContent='Web-App-Adresse (nur Einrichtung)';u.parentNode.insertBefore(l,u);}var b=document.getElementById('printBluetoothLabel');if(b&&!document.getElementById('tabletPrinterCheck')){var c=document.createElement('button');c.id='tabletPrinterCheck';c.type='button';c.className='secondary';c.textContent='Bluetooth-Verbindung prüfen';c.onclick=function(){window.TeamVachaNativePrinter.checkPrinter();};b.parentNode.appendChild(c);}window.onTeamVachaPrinterCheck=function(ok,msg){var s=document.getElementById('labelStatus');if(s)s.textContent=msg;};})();"); }
+            @Override public void onPageFinished(WebView view, String url) { if (url != null && url.startsWith(ORIGIN)) evaluatePrinterJavascript("(function(){var b=document.getElementById('printBluetoothLabel');if(b&&!document.getElementById('tabletPrinterCheck')){var c=document.createElement('button');c.id='tabletPrinterCheck';c.type='button';c.className='secondary';c.textContent='Bluetooth-Verbindung prüfen';c.onclick=function(){window.TeamVachaNativePrinter.checkPrinter();};b.parentNode.appendChild(c);}window.onTeamVachaPrinterCheck=function(ok,msg){var s=document.getElementById('labelStatus');if(s)s.textContent=msg;};})();"); }
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !url.startsWith(ORIGIN); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (!url.startsWith(ORIGIN)) return null;
@@ -46,7 +46,9 @@ public class MainActivity extends Activity {
                 String mime = lower.endsWith(".js") ? "application/javascript" : lower.endsWith(".css") ? "text/css" : lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") ? "image/jpeg" : "text/html";
                 try {
                     InputStream stream = updates.open(path);
-                    return new WebResourceResponse(mime, "UTF-8", stream != null ? stream : getAssets().open(path));
+                    InputStream content = stream != null ? stream : getAssets().open(path);
+                    if ("index.html".equals(path)) content = hideSetupAddress(content);
+                    return new WebResourceResponse(mime, "UTF-8", content);
                 }
                 catch (IOException e) { return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0])); }
             }
@@ -73,6 +75,18 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.loadUrl(ORIGIN + "index.html");
         updates.start();
+    }
+    // Keep the configured endpoint available to sync code without displaying it.
+    private static InputStream hideSetupAddress(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        } finally { in.close(); }
+        String html = new String(out.toByteArray(), "UTF-8");
+        html = html.replace("<label>Web-App-Adresse (endet auf /exec)</label>", "");
+        html = html.replace("<input id=\"url\" type=\"url\"", "<input id=\"url\" type=\"hidden\"");
+        return new ByteArrayInputStream(html.getBytes("UTF-8"));
     }
     @Override protected void onResume() {
         super.onResume();
