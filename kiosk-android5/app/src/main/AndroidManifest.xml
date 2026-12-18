@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="de.teamvacha.tablet.print.v1"/></queries>
     <application android:label="Team Vacha Kiosk Verwaltung" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
         <receiver android:name="de.teamvacha.kiosk.KioskAdminReceiver" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true">
             <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin"/>
