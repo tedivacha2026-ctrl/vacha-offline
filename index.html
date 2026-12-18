@@ -118,6 +118,40 @@ function restoreProductPhotos(id,incoming=[]){
  window.vachaDrawGallery?.();
 }
 async function openKnownArticle(id){const carried=!editing&&(!$('ean').value.trim()||articleCode($('ean').value)===articleCode(id))?clone(photoGalleryDraft):[];const hit=view().arts.find(a=>articleCode(a.id)===articleCode(id)||articleCode(a.secondaryBarcode)===articleCode(id));if(!hit)return false;resetMhdPhoto();photoDraft='';editing=hit;restoreProductPhotos(hit.id,carried);if(carried.length)await checkpointProductPhotos(hit.id);$('saveMhdOnly').hidden=false;$('mhdSaveFeedback').textContent='';$('dates').value='';$('edit').hidden=false;$('editTitle').textContent='Vorhandenen Artikel ergänzen';for(const [k,v] of Object.entries({ean:hit.id,eanSecondary:hit.secondaryBarcode||'',name:hit.name,price:hit.price??'',deposit:hit.deposit??'',quantity:hit.quantity??'',unit:hit.unit||''}))$(k).value=v;for(const k of ['ean','name','quantity','unit'])$(k).disabled=true;$('eanSecondary').disabled=!adminToken&&!!hit.secondaryBarcode;$('existing').textContent='Vorhandene MHD: '+view().rows.filter(r=>r.id===hit.id&&r.active).map(r=>fmt(r.date)).join(', ');$('save').disabled=pending(hit.id);label();$('edit').scrollIntoView({block:'start'});msg('Barcode im lokalen Bestand gefunden. Stammdaten geladen; MHD und Produktfoto kannst du ergänzen.');drawArticlePhotoArchive();return true}
+var tvDeleteRequests = Object.create(null);
+var tvDeleteBusy = false;
+function tvDeleteArticle(a) {
+  if (!aiAdminAllowed()) return Promise.reject(Error('Bitte als Administrator anmelden.'));
+  if (!navigator.onLine) return Promise.reject(Error('Zum endgültigen Löschen ist eine Internetverbindung erforderlich.'));
+  if (!a || a.local || pending(a.id)) return Promise.reject(Error('Bitte zuerst alle Aufträge für diesen Artikel synchronisieren.'));
+  if (tvDeleteBusy) return Promise.reject(Error('Eine Löschung läuft bereits.'));
+  var id = a.id, count = view().rows.filter(function(r){return r.id===id}).length;
+  if (!confirm('Artikel „'+a.name+'“ ('+id+') mit '+count+' MHD-Datensätzen und zugehörigen Fotos endgültig löschen? Die Löschung gilt für alle Geräte.')) return Promise.resolve();
+  tvDeleteBusy = true;
+  tvDeleteRequests[id] = tvDeleteRequests[id] || uid();
+  msg('Artikel wird auf dem Server gelöscht …');
+  return api('deleteArticle',{id:id,confirmId:id,requestId:tvDeleteRequests[id],adminToken:adminToken}).then(function(result){
+    if (!result || !result.deleted || result.id!==id) throw Error('Server hat die Löschung nicht bestätigt.');
+    delete tvDeleteRequests[id];
+    return update(function(n){
+      n.articles=(n.articles||[]).filter(function(x){return x.id!==id});
+      n.rows=(n.rows||[]).filter(function(x){return x.id!==id});
+      if(n.photos)delete n.photos[id];
+    }).then(function(){
+      msg('Artikel gelöscht. Andere Geräte übernehmen die Änderung beim nächsten Abgleich.');
+      return sync();
+    });
+  }).catch(function(e){
+    msg('Löschung nicht vollständig bestätigt. Bitte synchronisieren oder erneut versuchen. '+germanError(e),true);
+  }).then(function(){tvDeleteBusy=false},function(e){tvDeleteBusy=false;throw e});
+}
+function tvAddDeleteButton(host,a) {
+  if(!aiAdminAllowed() || a.local) return;
+  var b=btn('Artikel komplett löschen',function(){return tvDeleteArticle(a)},'secondary');
+  b.style.color='#a12727';
+  host.append(b);
+}
+
 function renderArticleResults(v){
  const q=norm(articleCode($('search').value)),host=$('results'),filter=$('articleDataFilter').value;
  host.replaceChildren();
@@ -139,7 +173,8 @@ function renderArticleResults(v){
   if(actor)info.append(el('small','Erfasst/bearbeitet von: '+actor.trim()));
   line.append(thumb,info);x.append(line,btn('Öffnen',()=>open(a)));if(quickArticleDataNeeded(a))addMhdQuickArticleData(x,a);
   if(!pending(a.id)&&(!cached?.data&&!a.photoKey||adminToken)){const input=el('input');input.type='file';input.accept='image/*';input.hidden=true;input.onchange=act(async()=>{const f=input.files?.[0];if(f)await quickAddArticlePhoto(a,f);input.value=''});x.append(input,btn(cached?.data||a.photoKey?'🖼️ Produktfoto ersetzen':'🖼️ Produktfoto schnell hinzufügen',()=>input.click(),'secondary'))}x.append(btn('🏷️ Etikett öffnen',()=>openArticleLabel(a)))
-  host.append(x)
+  tvAddDeleteButton(x,a);
+      host.append(x);
  }
  if(!hits.length)host.append(el('small',filter==='missing'?'Alle Artikel haben Preis, Inhalt und Einheit.':'Keine Artikel gefunden.'));
  if(q&&hits.length>100)host.append(el('small','Mehr als 100 Treffer – Suche verfeinern.'));
