@@ -1,0 +1,54 @@
+const fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert');
+const {chromium}=require('playwright-core');
+const root=path.join(__dirname,'app/src/main/assets');
+const types={'.html':'text/html','.js':'application/javascript','.png':'image/png'};
+const server=http.createServer((req,res)=>{
+  const name=decodeURIComponent(req.url.split('?')[0]).replace(/^\//,'')||'index.html';
+  if(name.includes('..')){res.writeHead(400);res.end();return}
+  const file=path.join(root,name);
+  fs.readFile(file,(err,data)=>{if(err){res.writeHead(404);res.end();return}
+    res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.end(data);});
+});
+(async()=>{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+  try{
+    for(const viewport of [{width:800,height:1280},{width:1280,height:800}]){
+      const page=await browser.newPage({viewport,hasTouch:true});
+      await page.goto('http://127.0.0.1:'+server.address().port);
+      await page.waitForFunction(()=>typeof tabletCropControls==='function'&&typeof photoGalleryDraft!=='undefined'&&!!db);
+      await page.evaluate(()=>{
+        const c=document.createElement('canvas');c.width=400;c.height=300;
+        c.getContext('2d').fillRect(0,0,400,300);
+        photoGalleryDraft=[{data:c.toDataURL('image/jpeg'),role:'front',name:'test'}];
+        openCrop(0);
+      });
+      await page.waitForFunction(()=>cropRect&&cropRect.w>0);
+      const rect=await page.locator('#cropImage').boundingBox();
+      assert(rect&&rect.width>0&&rect.height>0);
+      const session=await page.context().newCDPSession(page);
+      const x=rect.x+rect.width*.2,y=rect.y+rect.height*.2;
+      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+      await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:rect.x+rect.width*.8,y:rect.y+rect.height*.8}]});
+      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await page.locator('#tabletEdge0').evaluate(el=>{el.value=30;el.dispatchEvent(new Event('input'))});
+      await page.locator('#cropApply').click();
+      await page.waitForFunction(()=>document.getElementById('cropModal').hidden);
+      const dimensions=await page.evaluate(async()=>{
+        const im=new Image();im.src=photoGalleryDraft[0].data;await tabletImageReady(im);return [im.naturalWidth,im.naturalHeight];
+      });
+      assert(dimensions[0]<400&&dimensions[1]<300);
+      await page.evaluate(()=>{photoGalleryDraft=[];tabletStartSeries()});
+      const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=100;c.height=150;return c.toDataURL('image/jpeg').split(',')[1]});
+      for(let i=0;i<2;i++){
+        const pending=page.waitForEvent('filechooser');await page.locator('#tabletSeriesTake').click();
+        const chooser=await pending;await chooser.setFiles({name:'photo.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64')});
+        await page.waitForFunction(n=>photoGalleryDraft.length===n&&!tabletSeriesBusy,i+1);
+      }
+      await page.locator('#tabletSeriesDone').click();
+      assert.equal(await page.evaluate(()=>photoGalleryDraft.length),2);
+      await page.close();
+    }
+    console.log('Tablet browser crop and repeated capture passed in both orientations');
+  }finally{await browser.close();server.close()}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1});
