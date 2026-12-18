@@ -37,5 +37,16 @@ module.exports = function optimizeTablet(html) {
     "if(!S.queue.length&&!S.config.aiStockEnabled&&!Object.keys(S.idCorrections||{}).length&&!(S.articleMergeHistory||[]).length&&JSON.stringify(S.articles)===JSON.stringify(snap.articles)&&JSON.stringify(S.rows)===JSON.stringify(snap.rows)&&JSON.stringify(S.fristen)===JSON.stringify(snap.fristen)){S.at=new Date().toISOString();S.serverAt=snap.at||null;void syncSharedLearning().catch(e=>console.warn('Lernspeicher-Abgleich fehlgeschlagen',e));msg('Synchronisiert – Bestand ist aktuell.');return;}");
   const helper=require('fs').readFileSync(require('path').join(__dirname,'tablet-photo-preview.js'),'utf8');
   html=html.replace('</head>','<script>'+helper+'</script></head>');
+  const editor=require('fs').readFileSync(require('path').join(__dirname,'tablet-photo-edit.js'),'utf8');
+  html=html.replace('</head>','<script>'+editor+'</script><style>#cropStage{touch-action:none;-ms-touch-action:none;-webkit-user-select:none;user-select:none}#cropImage{pointer-events:none}</style></head>');
+  const bitmapCalls=html.split('await createImageBitmap(file)').length-1;
+  if(bitmapCalls!==2)throw Error('Foto-Decodierung wurde geändert');
+  html=html.split('await createImageBitmap(file)').join('await tabletDecodePhoto(file)');
+  if(html.split('await im.decode()').length!==4)throw Error('Foto-Editor wurde geändert');
+  html=html.split('await im.decode()').join('await tabletImageReady(im)');
+  const eventsStart=html.indexOf("$('cropStage').addEventListener('pointerdown'");
+  const eventsEnd=html.indexOf("$('cropRotate').onclick",eventsStart);
+  if(eventsStart<0||eventsEnd<0)throw Error('Foto-Auswahlereignisse fehlen');
+  html=html.slice(0,eventsStart)+'tabletInstallCrop();'+html.slice(eventsEnd);
   return html;
 };
