@@ -15,10 +15,10 @@
     function refresh() {
       clearTimeout(timer);
       var bridge=window.TabletUpdates, s;
-      if(!bridge){title.textContent='Tablet-Stand '+bundled;status.textContent='Update-Prüfung benötigt Tablet 5.';button.disabled=true;return;}
+      if(!bridge){title.textContent='Tablet-Stand '+bundled;status.textContent='Update-Prüfung benötigt Tablet 5 oder neuer.';button.disabled=true;return;}
       try{s=JSON.parse(bridge.getStatus());}catch(e){status.textContent='Update-Status konnte nicht gelesen werden.';return;}
       var current=Math.max(Number(s.installed)||0,bundled);
-      title.textContent='Tablet 5 · Stand '+current;
+      title.textContent='Tablet '+s.native+' · Stand '+current;
       button.disabled=!!s.checking;
       if(s.state==='error')status.textContent='Update-Prüfung fehlgeschlagen: '+(s.detail||'Verbindung prüfen.');
       else if(s.state==='incompatible')status.textContent='Neuer Stand benötigt eine neuere Android-App.';
