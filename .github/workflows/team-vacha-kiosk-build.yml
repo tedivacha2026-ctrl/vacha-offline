@@ -22,12 +22,12 @@ jobs:
       - run: gradle -p kiosk-android5 :app:assembleDebug --no-daemon
       - run: |
           ${ANDROID_HOME}/build-tools/35.0.0/apksigner verify --verbose kiosk-android5/app/build/outputs/apk/debug/app-debug.apk
-          cp kiosk-android5/app/build/outputs/apk/debug/app-debug.apk Team-Vacha-Kiosk-Android5.apk
-          cp kiosk-android5/README.md Anleitung-Team-Vacha-Kiosk.md
+          cp kiosk-android5/app/build/outputs/apk/debug/app-debug.apk Team-Vacha-Kiosk-Verwaltung-Android5.apk
+          cp kiosk-android5/README.md Anleitung-Team-Vacha-Kiosk-Verwaltung.md
       - uses: actions/upload-artifact@v4
         with:
-          name: Team-Vacha-Kiosk-Android5
+          name: Team-Vacha-Kiosk-Verwaltung-Android5
           path: |
-            Team-Vacha-Kiosk-Android5.apk
-            Anleitung-Team-Vacha-Kiosk.md
+            Team-Vacha-Kiosk-Verwaltung-Android5.apk
+            Anleitung-Team-Vacha-Kiosk-Verwaltung.md
           if-no-files-found: error
