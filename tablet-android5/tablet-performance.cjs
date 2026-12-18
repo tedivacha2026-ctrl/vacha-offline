@@ -48,5 +48,33 @@ module.exports = function optimizeTablet(html) {
   const eventsEnd=html.indexOf("$('cropRotate').onclick",eventsStart);
   if(eventsStart<0||eventsEnd<0)throw Error('Foto-Auswahlereignisse fehlen');
   html=html.slice(0,eventsStart)+'tabletInstallCrop();'+html.slice(eventsEnd);
+  const capture=require('fs').readFileSync(require('path').join(__dirname,'tablet-capture-fix.js'),'utf8');
+  html=html.replace('</head>','<script>'+capture+'</script><style>'+
+    '#cropModal,.tablet-series-modal{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;display:block;background:#142536;color:white;padding:16px 12px;overflow:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box}'+
+    '#cropModal[hidden],.tablet-series-modal[hidden]{display:none!important}'+
+    '#cropModal .crop-stage-wrap{display:block;text-align:center;overflow:hidden;margin:10px 0}'+
+    '#cropModal .crop-stage{display:inline-block;position:relative;max-width:100%;max-height:none;vertical-align:top;overflow:hidden;touch-action:none}'+
+    '#cropModal .crop-stage img{display:block;max-width:100%;max-height:42vh;width:auto;height:auto;pointer-events:none}'+
+    '#cropModal .crop-box{box-shadow:none;border:2px solid #ffeb3b;box-sizing:border-box}'+
+    '#cropModal .crop-actions{display:block}#cropModal .crop-actions button{width:48%;margin:1%;display:inline-block}#cropModal .crop-actions .crop-apply{width:98%}'+
+    '.tablet-crop-controls label{display:inline-block;width:48%;margin:1%;vertical-align:top}.tablet-crop-controls input{display:block;width:100%;padding:0}'+
+    '.tablet-series-modal button{display:block;width:100%;margin:10px 0;padding:14px}.tablet-series-modal img{max-width:100%;max-height:45vh}'+
+    '</style></head>');
+  replaceOnce("im.onload=()=>{cropRect=null;requestAnimationFrame(showCropRect)}",
+    "im.onload=()=>{requestAnimationFrame(tabletCropInit)}");
+  replaceOnce("if(im.complete&&im.naturalWidth)requestAnimationFrame(showCropRect)",
+    "if(im.complete&&im.naturalWidth)requestAnimationFrame(tabletCropInit)");
+  replaceOnce("b.style.height=cropRect.h+'px'}","b.style.height=cropRect.h+'px';tabletCropSync()}");
+  replaceOnce("tabletInstallCrop();","tabletInstallCrop();tabletCropControls();");
+  replaceOnce("im.src=cropSource;await tabletImageReady(im);cropRect=null;showCropRect()",
+    "im.src=cropSource;await tabletImageReady(im);tabletCropInit()");
+  replaceOnce("$('cropReset').onclick=()=>{cropRect=null;showCropRect()}",
+    "$('cropReset').onclick=tabletCropInit");
+  const cameraStart=html.indexOf('function startNativeCameraSeries()');
+  const cameraEnd=html.indexOf('function nativeCameraJpegFile(',cameraStart);
+  if(cameraStart<0||cameraEnd<0)throw Error('Kamera-Serienfunktion fehlt');
+  html=html.slice(0,cameraStart)+'function startNativeCameraSeries(){return tabletStartSeries()}\n'+html.slice(cameraEnd);
+  replaceOnce("$('bulkCameraOpen').onclick=act(()=>startCameraSeries('bulk'))",
+    "$('bulkCameraOpen').onclick=act(()=>tabletStartSeries('bulk'))");
   return html;
 };
