@@ -42,10 +42,14 @@ jobs:
         if: steps.changes.outputs.native == 'true'
         with:
           gradle-version: '8.9'
-      - run: npm install --prefix tablet-android5 @babel/core@7 @babel/preset-env@7 core-js-bundle@3 regenerator-runtime@0.14 whatwg-fetch@3 acorn@8
+      - run: npm install --prefix tablet-android5 @babel/core@7 @babel/preset-env@7 core-js-bundle@3 regenerator-runtime@0.14 whatwg-fetch@3 acorn@8 playwright-core@1
       - name: Test tablet photo editing
         run: node tablet-android5/tablet-photo-edit.test.cjs
       - run: node tablet-android5/build-web.cjs
+      - name: Test tablet crop and repeated capture in Chrome
+        run: |
+          node tablet-android5/tablet-capture-fix.test.cjs
+          CHROME_PATH="$(command -v google-chrome || command -v chromium)" node tablet-android5/tablet-browser.test.cjs
       - name: Build native APK
         if: steps.changes.outputs.native == 'true'
         run: gradle -p tablet-android5 :app:assembleDebug --no-daemon
