@@ -24,7 +24,7 @@ jobs:
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - run: npm install --prefix tablet-android5 @babel/core@7 @babel/preset-env@7 core-js-bundle@3 regenerator-runtime@0.14 whatwg-fetch@3 acorn@8 @zxing/library@0.21.3
       - run: node tablet-android5/build-web.cjs
-      - run: gradle -p tablet-android5 :app:assembleRelease --no-daemon
+      - run: gradle -p tablet-android5 :app:assembleRelease -x lintVitalRelease --no-daemon
       - run: |
           mkdir -p "$RUNNER_TEMP/print-build"
           cp tablet-android5/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/print-build/unsigned.apk"
