@@ -80,6 +80,30 @@ const server=http.createServer((req,res)=>{
     assert(await mhd.locator('#articleIntake').isVisible());
     await mhd.locator('#intakeBack').click();
     assert(await mhd.locator('#articles').isVisible());
+    const decoded=await mhd.evaluate(async()=>{
+      const canvas=document.createElement('canvas');
+      JsBarcode(canvas,'4006381333931',{format:'EAN13',width:3,height:100,displayValue:false,margin:20});
+      const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+      return tabletDecodeBarcodePhoto(new File([blob],'barcode.png',{type:'image/png'}));
+    });
+    assert.equal(decoded,'4006381333931');
+    await mhd.waitForFunction(()=>!syncing);
+    await mhd.evaluate(async()=>{
+      sync=async()=>{};
+      await update(n=>{
+        const id='LOCAL-QUICK-TEST';
+        n.articles.push({id,name:'Test Artikel',price:2,quantity:500,unit:'ml'});
+        n.rows.push({id,date:n.rows[0].date,active:true,status:'offen',version:1});
+      });
+      tab('mhd');selectMhdCategory('first');
+    });
+    await mhd.locator('#mrows button').filter({hasText:'Barcode schnell hinzufügen'}).click();
+    const scan=mhd.locator('#mrows input[aria-label="Barcode vom Handyscanner"]');
+    await scan.fill('4006381333931');await scan.press('Enter');
+    await mhd.locator('#mrows button').filter({hasText:'Barcode zuordnen'}).click();
+    await mhd.waitForFunction(()=>S.queue.some(o=>o.type==='barcode'&&o.data.newId==='4006381333931'));
+    assert(await mhd.locator('#mhd').isVisible());
+    assert(await mhd.evaluate(()=>view().rows.some(r=>r.id==='4006381333931')));
     await mhd.close();
     for(const viewport of [{width:800,height:1280},{width:1280,height:800}]){
       const page=await browser.newPage({viewport,hasTouch:true});
