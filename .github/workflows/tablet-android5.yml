@@ -16,10 +16,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: npm install --prefix tablet-android5 @babel/core@7 @babel/preset-env@7 core-js-bundle@3 regenerator-runtime@0.14 whatwg-fetch@3 acorn@8
       - run: node tablet-android5/build-web.cjs
       - run: gradle -p tablet-android5 :app:assembleDebug --no-daemon
