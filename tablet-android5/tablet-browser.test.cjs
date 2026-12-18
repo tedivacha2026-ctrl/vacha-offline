@@ -71,6 +71,15 @@ const server=http.createServer((req,res)=>{
       assert.equal(await mhd.locator('#mrows .entry').count(),category==='all'?3:1);
     }
     assert(!(await mhd.locator('#message').textContent()).includes('Anzeige konnte nicht'));
+    await mhd.evaluate(()=>tab('articles'));
+    await mhd.locator('#bulkOpen').click();
+    assert(await mhd.locator('#bulk').isVisible());
+    await mhd.locator('#bulkClose').click();
+    assert(await mhd.locator('#articles').isVisible());
+    await mhd.locator('#intakeOpen').click();
+    assert(await mhd.locator('#articleIntake').isVisible());
+    await mhd.locator('#intakeBack').click();
+    assert(await mhd.locator('#articles').isVisible());
     await mhd.close();
     for(const viewport of [{width:800,height:1280},{width:1280,height:800}]){
       const page=await browser.newPage({viewport,hasTouch:true});
