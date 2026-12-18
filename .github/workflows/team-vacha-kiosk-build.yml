@@ -16,7 +16,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle -p kiosk-android5 :app:assembleDebug --no-daemon
       - run: |
           ${ANDROID_HOME}/build-tools/35.0.0/apksigner verify --verbose kiosk-android5/app/build/outputs/apk/debug/app-debug.apk
