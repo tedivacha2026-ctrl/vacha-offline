@@ -14,6 +14,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ScriptTransport transport;
     private WebUpdates updates;
+    private ApkUpdates apkUpdates;
     private NativeLabelPrinter printer;
     private NativeSeriesCamera seriesCamera;
     int pendingCameraMax=5;
@@ -23,6 +24,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         updates = new WebUpdates(this);
+        apkUpdates = new ApkUpdates(this);
         web = new WebView(this);
         transport = new ScriptTransport(web);
         web.addJavascriptInterface(transport, "TabletScriptTransport");
@@ -31,6 +33,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(seriesCamera, "TeamVachaNativeCamera");
         web.addJavascriptInterface(printer, "TeamVachaNativePrinter");
         web.addJavascriptInterface(updates, "TabletUpdates");
+        web.addJavascriptInterface(apkUpdates, "TabletApkUpdates");
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -39,7 +42,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { if (url != null && url.startsWith(ORIGIN)) evaluatePrinterJavascript("(function(){var b=document.getElementById('printBluetoothLabel');if(b&&!document.getElementById('tabletPrinterCheck')){var c=document.createElement('button');c.id='tabletPrinterCheck';c.type='button';c.className='secondary';c.textContent='Bluetooth-Verbindung prüfen';c.onclick=function(){window.TeamVachaNativePrinter.checkPrinter();};b.parentNode.appendChild(c);}window.onTeamVachaPrinterCheck=function(ok,msg){var s=document.getElementById('labelStatus');if(s)s.textContent=msg;};})();"); }
+            @Override public void onPageFinished(WebView view, String url) { if (url != null && url.startsWith(ORIGIN)) { evaluatePrinterJavascript(APK_PANEL); evaluatePrinterJavascript("(function(){var b=document.getElementById('printBluetoothLabel');if(b&&!document.getElementById('tabletPrinterCheck')){var c=document.createElement('button');c.id='tabletPrinterCheck';c.type='button';c.className='secondary';c.textContent='Bluetooth-Verbindung prüfen';c.onclick=function(){window.TeamVachaNativePrinter.checkPrinter();};b.parentNode.appendChild(c);}window.onTeamVachaPrinterCheck=function(ok,msg){var s=document.getElementById('labelStatus');if(s)s.textContent=msg;};})();"); } }
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !url.startsWith(ORIGIN); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (!url.startsWith(ORIGIN)) return null;
@@ -95,6 +98,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (updates != null) updates.check();
+        if (apkUpdates != null) apkUpdates.check();
     }
     void cameraCallback(String js) {
         runOnUiThread(() -> { if(web!=null) web.evaluateJavascript(js,null); });
@@ -130,11 +134,26 @@ public class MainActivity extends Activity {
         files.onReceiveValue(resultUris); files = null;
     }
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    void updateApkStatus() {
+        runOnUiThread(() -> { if(web!=null) web.evaluateJavascript("window.vachaRefreshApk&&window.vachaRefreshApk()",null); });
+    }
+    private static final String APK_PANEL =
+      "(function(){if(document.getElementById('vachaApkPanel'))return;" +
+      "var p=document.createElement('section'),t=document.createElement('strong'),s=document.createElement('small'),b=document.createElement('button');" +
+      "p.id='vachaApkPanel';p.style.cssText='padding:8px;margin:6px;background:#e4f1ff;border-radius:8px;color:#183852';" +
+      "t.textContent='Tablet-App';s.style.cssText='display:block;margin:4px 0';b.type='button';b.style.cssText='padding:8px;background:#1766aa;color:white;border:0;border-radius:6px';" +
+      "p.appendChild(t);p.appendChild(s);p.appendChild(b);document.body.insertBefore(p,document.body.firstChild);" +
+      "window.vachaRefreshApk=function(){try{var x=JSON.parse(window.TabletApkUpdates.getStatus());" +
+      "t.textContent='Tablet-App · Version '+x.installed;s.textContent=x.detail;b.disabled=x.state==='checking'||x.state==='downloading';" +
+      "b.textContent=x.state==='ready'?'Update installieren':x.state==='available'?'Update herunterladen':'APK-Updates prüfen';" +
+      "b.onclick=function(){if(x.state==='ready')window.TabletApkUpdates.install();else if(x.state==='available')window.TabletApkUpdates.download();else window.TabletApkUpdates.check();};" +
+      "if(b.disabled)setTimeout(window.vachaRefreshApk,1200); }catch(e){}};window.vachaRefreshApk();})();";
     public void evaluatePrinterJavascript(String js) { if (web != null) web.evaluateJavascript(js, null); }
     @Override protected void onDestroy() {
         if (printer != null) printer.close();
         if (transport != null) transport.close();
         if (updates != null) updates.close();
+        if (apkUpdates != null) apkUpdates.close();
         super.onDestroy();
     }
 }
