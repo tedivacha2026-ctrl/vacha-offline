@@ -13,6 +13,37 @@ const server=http.createServer((req,res)=>{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
   try{
+    const previews=await browser.newPage();
+    await previews.goto('http://127.0.0.1:'+server.address().port);
+    await previews.waitForFunction(()=>typeof ready!=='undefined'&&ready&&!!db);
+    async function setupPreviews(){
+      await previews.evaluate(()=>{
+        window.photoCalls=0;window.photoActive=0;window.photoPeak=0;
+        const c=document.createElement('canvas');c.width=200;c.height=300;
+        c.getContext('2d').fillRect(0,0,200,300);const image=c.toDataURL('image/jpeg');
+        api=function(){window.photoCalls++;window.photoActive++;window.photoPeak=Math.max(window.photoPeak,window.photoActive);
+          return new Promise(resolve=>setTimeout(()=>{window.photoActive--;resolve(image);},80));};
+        const host=document.createElement('div');host.id='previewTest';host.style.cssText='position:fixed;top:0;left:0;z-index:10000;background:white';
+        document.body.appendChild(host);
+        for(let i=0;i<3;i++){const thumb=document.createElement('div');thumb.style.cssText='width:80px;height:60px';
+          host.appendChild(thumb);tabletBindPhoto(thumb,{id:'preview-test-'+i,photoKey:'v1',name:'Test'});}
+      });
+    }
+    await setupPreviews();
+    await previews.waitForFunction(()=>document.querySelectorAll('#previewTest img').length===3);
+    assert.equal(await previews.evaluate(()=>photoCalls),3);
+    assert((await previews.evaluate(()=>photoPeak))>=2);
+    await previews.waitForFunction(()=>new Promise(resolve=>{
+      const req=indexedDB.open('team-vacha-thumbnails-1',1);
+      req.onsuccess=()=>{const db=req.result,r=db.transaction('thumbs').objectStore('thumbs').count();
+        r.onsuccess=()=>{resolve(r.result>=3);db.close();};r.onerror=()=>resolve(false);};req.onerror=()=>resolve(false);
+    }));
+    await previews.reload();
+    await previews.waitForFunction(()=>typeof ready!=='undefined'&&ready&&!!db);
+    await setupPreviews();
+    await previews.waitForFunction(()=>document.querySelectorAll('#previewTest img').length===3);
+    assert.equal(await previews.evaluate(()=>photoCalls),0);
+    await previews.close();
     const mhd=await browser.newPage();
     await mhd.addInitScript(()=>{
       delete Element.prototype.prepend;
