@@ -13,11 +13,13 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private WebView web;
     private ScriptTransport transport;
+    private WebUpdates updates;
     private ValueCallback<Uri[]> files;
     private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
-    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v3.photo/camera.jpg");
+    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v4.photo/camera.jpg");
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        updates = new WebUpdates(this);
         web = new WebView(this);
         transport = new ScriptTransport(web);
         web.addJavascriptInterface(transport, "TabletScriptTransport");
@@ -37,7 +39,10 @@ public class MainActivity extends Activity {
                 path = path.equals("/") ? "index.html" : path.substring(1);
                 String lower = path.toLowerCase(Locale.US);
                 String mime = lower.endsWith(".js") ? "application/javascript" : lower.endsWith(".css") ? "text/css" : lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") ? "image/jpeg" : "text/html";
-                try { return new WebResourceResponse(mime, "UTF-8", getAssets().open(path)); }
+                try {
+                    InputStream stream = updates.open(path);
+                    return new WebResourceResponse(mime, "UTF-8", stream != null ? stream : getAssets().open(path));
+                }
                 catch (IOException e) { return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0])); }
             }
         });
@@ -62,6 +67,11 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl(ORIGIN + "index.html");
+        updates.start();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (updates != null) updates.check();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -79,6 +89,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onDestroy() {
         if (transport != null) transport.close();
+        if (updates != null) updates.close();
         super.onDestroy();
     }
 }
