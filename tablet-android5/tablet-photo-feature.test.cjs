@@ -1,0 +1,14 @@
+const assert=require('assert');
+const fs=require('fs');
+const roles=require('./tablet-photo-roles.js');
+const patch=require('./tablet-photo-feature.cjs');
+assert.equal(roles.proposedRole({role:'all'},'mhd',false,[]),'date');
+assert.equal(roles.proposedRole({role:'all'},'front',true,[]),'code');
+assert.equal(roles.proposedRole({role:'front',roleManual:true},'mhd',true,[]),'front');
+assert.equal(roles.proposedRole({role:'all'},'',false,[]),'all');
+const html=patch(fs.readFileSync(require('path').join(__dirname,'../index.html'),'utf8'));
+assert(html.includes('photoRoleAutoGemini'));
+assert(html.includes('autoRolePending:true'));
+assert(html.includes('p.roleManual=true'));
+assert(!html.includes("photoGalleryDraft.length===0?'front':photoGalleryDraft.length===1?'code'"));
+console.log('Foto-Zuordnung und Aufnahme-Integration geprüft.');
