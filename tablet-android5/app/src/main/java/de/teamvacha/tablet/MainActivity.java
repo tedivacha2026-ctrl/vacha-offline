@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
     private ScriptTransport transport;
     private ValueCallback<Uri[]> files;
     private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
-    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v2.photo/camera.jpg");
+    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v3.photo/camera.jpg");
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
