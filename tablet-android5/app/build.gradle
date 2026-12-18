@@ -4,11 +4,11 @@ android {
     compileSdk 35
     buildFeatures { buildConfig true }
     defaultConfig {
-        applicationId 'de.teamvacha.tablet.legacy.v5'
+        applicationId 'de.teamvacha.tablet.legacy.v6'
         minSdk 21
         targetSdk 28
-        versionCode 5
-        versionName '1.4-tablet'
+        versionCode 6
+        versionName '1.5-tablet'
         buildConfigField 'int', 'WEB_VERSION', (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
     }
 }
