@@ -14,7 +14,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Detect native changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || ! git rev-parse HEAD^ >/dev/null 2>&1 || [ -n "$(git diff --name-only HEAD^ HEAD -- tablet-android5/app/src/main/java tablet-android5/app/src/main/AndroidManifest.xml tablet-android5/app/build.gradle tablet-android5/build.gradle tablet-android5/settings.gradle)" ]; then
+            echo 'native=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'native=false' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v4
+        if: steps.changes.outputs.native == 'true'
         with:
           distribution: temurin
           java-version: '17'
@@ -22,15 +35,20 @@ jobs:
         with:
           node-version: '20'
       - uses: android-actions/setup-android@v3
+        if: steps.changes.outputs.native == 'true'
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.changes.outputs.native == 'true'
         with:
           gradle-version: '8.9'
       - run: npm install --prefix tablet-android5 @babel/core@7 @babel/preset-env@7 core-js-bundle@3 regenerator-runtime@0.14 whatwg-fetch@3 acorn@8
       - run: node tablet-android5/build-web.cjs
-      - run: gradle -p tablet-android5 :app:assembleDebug --no-daemon
+      - name: Build native APK
+        if: steps.changes.outputs.native == 'true'
+        run: gradle -p tablet-android5 :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
+        if: steps.changes.outputs.native == 'true'
         with:
           name: Team-Vacha-Tablet-Android5
           path: tablet-android5/app/build/outputs/apk/debug/app-debug.apk
