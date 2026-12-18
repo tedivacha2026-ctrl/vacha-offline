@@ -1,16 +1,17 @@
 (function () {
   var bundled = __TABLET_BUILD__, timer;
   function start() {
-    var panel=document.createElement('section'), title=document.createElement('strong');
+    var panel=document.createElement('div'), info=document.createElement('div'), title=document.createElement('strong');
     var status=document.createElement('small'), button=document.createElement('button');
     panel.id='tabletUpdatePanel';
-    panel.style.cssText='margin:6px;padding:10px;background:#fff3cd;color:#513c00;border-radius:8px;font:15px Arial';
-    title.style.display='block';
+    panel.style.cssText='display:table;box-sizing:border-box;width:calc(100% - 8px);margin:4px;padding:4px 7px;background:#eef4fa;color:#164c83;border:1px solid #c8d8e6;border-radius:6px;font:12px Arial;';
+    info.style.cssText='display:table-cell;vertical-align:middle;word-wrap:break-word;';
+    title.style.cssText='display:block;font-size:12px;line-height:1.2;';
     status.setAttribute('role','status');
-    status.style.cssText='display:block;margin:6px 0';
+    status.style.cssText='display:block;margin:2px 0 0;font:11px Arial;line-height:1.2;';
     button.type='button';button.textContent='Jetzt nach Updates suchen';
-    button.style.cssText='width:auto;padding:8px 12px;background:#1766aa;color:white;border:0;border-radius:6px';
-    panel.appendChild(title);panel.appendChild(status);panel.appendChild(button);
+    button.style.cssText='display:table-cell;width:auto;max-width:145px;margin:0 0 0 6px;padding:5px 8px;background:#1766aa;color:white;border:0;border-radius:5px;font:12px Arial;line-height:1.2;vertical-align:middle;';
+    info.appendChild(title);info.appendChild(status);panel.appendChild(info);panel.appendChild(button);
     document.body.insertBefore(panel,document.body.firstChild);
     function refresh() {
       clearTimeout(timer);
@@ -25,7 +26,7 @@
       else if(s.state==='ready'||Number(s.staged)>current)status.textContent='Update '+s.staged+' geladen. App vollständig schließen und erneut öffnen.';
       else if(s.state==='downloading')status.textContent='Update '+s.remote+' wird geladen …';
       else if(s.checking||s.state==='checking')status.textContent='Suche nach Updates …';
-      else if(s.state==='current')status.textContent='Kein neueres Update verfügbar.';
+      else if(s.state==='current')status.textContent='Aktuell';
       else status.textContent='Update-Prüfung steht aus.';
       timer=setTimeout(refresh,s.checking?1000:15000);
     }
