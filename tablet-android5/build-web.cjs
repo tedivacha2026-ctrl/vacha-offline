@@ -12,6 +12,20 @@ function transpile(source) {
   return code;
 }
 let html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+
+function addTabletButtonIcons(html) {
+  const icon = (viewBox, body) => '<svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="' + viewBox + '" style="vertical-align:middle;margin-right:6px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round">' + body + '</svg>';
+  const replacements = [
+    ['🖼️ Barcodebild aus Galerie wählen', icon('0 0 24 24', '<path d="M3 5v14 M6 5v14 M10 5v14 M14 5v14 M17 5v14 M21 5v14"/>') + 'Barcodebild aus Galerie wählen'],
+    ['📸 Mehrere Artikel erfassen', icon('0 0 24 24', '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>') + 'Mehrere Artikel erfassen']
+  ];
+  for (const pair of replacements) {
+    if (html.split(pair[0]).length !== 2) throw Error('Tablet-Schaltfläche nicht eindeutig: ' + pair[0]);
+    html = html.replace(pair[0], pair[1]);
+  }
+  return html;
+}
+html = addTabletButtonIcons(html);
 html=require('./tablet-performance.cjs')(html);
 html=require('./tablet-mhd-barcode.cjs')(html);
 // Keep the configured endpoint available to login and sync without displaying it.
