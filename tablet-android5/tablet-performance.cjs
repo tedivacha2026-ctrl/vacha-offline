@@ -77,5 +77,7 @@ module.exports = function optimizeTablet(html) {
   html=html.slice(0,cameraStart)+'function startNativeCameraSeries(){return tabletStartSeries()}\n'+html.slice(cameraEnd);
   replaceOnce("$('bulkCameraOpen').onclick=act(()=>startCameraSeries('bulk'))",
     "$('bulkCameraOpen').onclick=act(()=>tabletStartSeries('bulk'))");
+  replaceOnce("catch(e){err(Error('Lokaler Speicher nicht verfügbar: '+e.message));$('save').disabled=true}",
+    "catch(e){console.error('Tablet-Startfehler',e);if(!db||!ready){err(Error('Lokale Datenbank konnte nicht geöffnet werden: '+(e.message||e)));$('save').disabled=true}else{msg('Daten sind geladen, aber die Anzeige konnte nicht vollständig aufgebaut werden: '+(e.message||e),true)}}");
   return html;
 };
