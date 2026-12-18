@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
+import android.webkit.JavascriptInterface;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
@@ -18,7 +19,7 @@ import javax.net.ssl.*;
 /** Downloads only web assets published by the project's update workflow. */
 public final class WebUpdates {
     private static final String BASE = "https://raw.githubusercontent.com/tedivacha2026-ctrl/vacha-offline/tablet-web-updates/";
-    private static final int NATIVE = 4;
+    private static final int NATIVE = 5;
     private static final long INTERVAL = 6 * 60 * 60 * 1000L;
     private static final Set<String> FILES = new HashSet<String>(Arrays.asList(
         "index.html","core.js","runtime.js","fetch.js","compat.js","mhd-reminders.js",
@@ -29,7 +30,9 @@ public final class WebUpdates {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private File active;
     private long lastCheck;
-    private boolean closed;
+    private volatile long remoteVersion;
+    private volatile String state = "idle", detail = "";
+    private volatile boolean closed, checking;
     private final Runnable periodic = new Runnable() { public void run() { check(); if (!closed) handler.postDelayed(this, INTERVAL); } };
 
     public WebUpdates(Context context) {
@@ -38,13 +41,13 @@ public final class WebUpdates {
         root.mkdirs();
         File current = new File(root, "current"), backup = new File(root, "backup"), staged = new File(root, "staged");
         if (!current.exists() && backup.exists()) backup.renameTo(current);
-        if (version(staged) > version(current)) {
+        if (version(staged) > Math.max(version(current), BuildConfig.WEB_VERSION)) {
             remove(backup);
             if (!current.exists() || current.renameTo(backup)) {
                 if (!staged.renameTo(current) && backup.exists()) backup.renameTo(current);
             }
         }
-        active = version(current) > 0 ? current : null;
+        active = version(current) > BuildConfig.WEB_VERSION ? current : null;
         if (active == null) remove(current);
     }
     public InputStream open(String name) throws IOException {
@@ -58,19 +61,45 @@ public final class WebUpdates {
         } catch (Exception e) { return 0; }
     }
     public void start() { handler.post(periodic); }
-    public void check() {
+    private long installedVersion() { return Math.max(BuildConfig.WEB_VERSION, version(new File(root,"current"))); }
+    @JavascriptInterface public String getStatus() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("native", NATIVE); o.put("installed", installedVersion());
+            o.put("staged", version(new File(root,"staged"))); o.put("remote", remoteVersion);
+            o.put("state", state); o.put("detail", detail); o.put("checking", checking);
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+    @JavascriptInterface public void checkNow() {
+        handler.post(new Runnable() { public void run() { check(true); } });
+    }
+    public void check() { check(false); }
+    private void check(boolean force) {
         long now = System.currentTimeMillis();
-        if (closed || (lastCheck != 0 && now - lastCheck < INTERVAL)) return;
-        lastCheck = now;
+        if (closed || checking || (!force && lastCheck != 0 && now - lastCheck < INTERVAL)) return;
+        lastCheck = now; checking = true; state = "checking"; detail = "";
         worker.execute(new Runnable() { public void run() {
-            try { download(); } catch (Exception e) { Log.w("TabletUpdates", "Updateprüfung fehlgeschlagen: " + e.getClass().getSimpleName()); }
+            try { download(); }
+            catch (Exception e) {
+                state = "error";
+                detail = e instanceof SSLException ? "Sichere Verbindung zu GitHub fehlgeschlagen."
+                    : e instanceof UnknownHostException ? "GitHub nicht erreichbar. WLAN und DNS prüfen."
+                    : e instanceof SocketTimeoutException ? "Zeitüberschreitung beim Download."
+                    : e instanceof IOException && String.valueOf(e.getMessage()).startsWith("HTTP ") ? e.getMessage()
+                    : "Update konnte nicht geladen werden (" + e.getClass().getSimpleName() + ").";
+                Log.w("TabletUpdates", "Updateprüfung fehlgeschlagen: " + e.getClass().getSimpleName());
+            } finally { checking = false; }
         }});
     }
     private void download() throws Exception {
         JSONObject manifest = new JSONObject(new String(get("manifest.json?ts=" + System.currentTimeMillis(), 16384), "UTF-8"));
         long next = manifest.getLong("version");
-        if (manifest.getInt("minNative") > NATIVE || next <= 0 ||
-            next <= Math.max(version(new File(root,"current")), version(new File(root,"staged")))) return;
+        remoteVersion = next;
+        if (manifest.getInt("minNative") > NATIVE) { state = "incompatible"; return; }
+        if (version(new File(root,"staged")) > installedVersion()) { state = "ready"; return; }
+        if (next <= installedVersion()) { state = "current"; return; }
+        state = "downloading";
         String hash = manifest.getString("sha256");
         if (!hash.matches("[0-9a-f]{64}")) throw new IOException("Ungültige Prüfsumme");
         byte[] zip = get("web.zip?ts=" + next, 12 * 1024 * 1024);
@@ -99,6 +128,7 @@ public final class WebUpdates {
             try { marker.write(Long.toString(next).getBytes("UTF-8")); } finally { marker.close(); }
             remove(staged);
             if (!temp.renameTo(staged)) throw new IOException("Update konnte nicht vorgemerkt werden");
+            state = "ready";
             handler.post(new Runnable() { public void run() {
                 if (!closed) Toast.makeText(context, "Tablet-Update geladen. App beim nächsten Öffnen aktualisiert.", Toast.LENGTH_LONG).show();
             }});
