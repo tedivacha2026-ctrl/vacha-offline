@@ -4,6 +4,11 @@ on:
     branches: [tablet-android5]
     paths: ['tablet-android5/**', '.github/workflows/tablet-android5.yml', 'index.html', 'mhd-reminders.js', 'vendor/JsBarcode.all.min.js']
   workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tablet-android5-publish
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,3 +35,31 @@ jobs:
           name: Team-Vacha-Tablet-Android5
           path: tablet-android5/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Prepare tablet web update
+        run: python3 tablet-android5/publish-web.py "$RUNNER_TEMP/tablet-payload"
+      - name: Publish tablet web update
+        if: github.ref == 'refs/heads/tablet-android5'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          target="$RUNNER_TEMP/tablet-publish"
+          mkdir -p "$target"
+          git -C "$target" init -q
+          git -C "$target" config user.name "Team Vacha Updates"
+          git -C "$target" config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C "$target" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git -C "$target" ls-remote --exit-code origin refs/heads/tablet-web-updates >/dev/null 2>&1; then
+            git -C "$target" fetch -q --depth=1 origin refs/heads/tablet-web-updates
+            git -C "$target" checkout -q -B publish FETCH_HEAD
+          else
+            git -C "$target" checkout -q --orphan publish
+          fi
+          if [ -f "$target/manifest.json" ]; then
+            existing=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$target/manifest.json")
+            if [ "$existing" -ge "$GITHUB_RUN_NUMBER" ]; then exit 0; fi
+          fi
+          cp "$RUNNER_TEMP/tablet-payload/"* "$target/"
+          git -C "$target" add manifest.json web.zip
+          git -C "$target" commit -qm "Publish tablet web update $GITHUB_RUN_NUMBER"
+          git -C "$target" push -q origin HEAD:refs/heads/tablet-web-updates
