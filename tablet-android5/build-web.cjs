@@ -29,10 +29,6 @@ html = addTabletButtonIcons(html);
 html=patchTabletPresentation(html);
 html=require('./tablet-performance.cjs')(html);
 html=require('./tablet-mhd-barcode.cjs')(html);
-// Keep the configured endpoint available to login and sync without displaying it.
-html=html.replace(/<label>Web-App-Adresse \(endet auf \/exec\)<\/label>\s*<input id="url" type="url"[^>]*>/,
-  '<input id="url" type="hidden">');
-if (!html.includes('<input id="url" type="hidden">')) throw Error('Web-App-Adressfeld wurde nicht gefunden');
 html=html.replace(/if\(location\.protocol==='https:'&&'serviceWorker'in navigator\)/g,"if(false)");
 html=html.replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/gi,tag=>{
   if(tag.includes('mhd-reminders.js'))return '<script src="mhd-reminders.js"></script>';
