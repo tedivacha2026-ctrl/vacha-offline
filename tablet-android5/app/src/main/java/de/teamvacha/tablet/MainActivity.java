@@ -16,13 +16,14 @@ public class MainActivity extends Activity {
     private WebUpdates updates;
     private ValueCallback<Uri[]> files;
     private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
-    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v4.photo/camera.jpg");
+    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v5.photo/camera.jpg");
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         updates = new WebUpdates(this);
         web = new WebView(this);
         transport = new ScriptTransport(web);
         web.addJavascriptInterface(transport, "TabletScriptTransport");
+        web.addJavascriptInterface(updates, "TabletUpdates");
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
