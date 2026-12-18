@@ -71,17 +71,16 @@ public class HomeActivity extends Activity {
         layout.setGravity(Gravity.CENTER_HORIZONTAL);
         int p=(int)(20*getResources().getDisplayMetrics().density);
         layout.setPadding(p,p,p,p); scroll.addView(layout); setContentView(scroll);
-        label("Team Vacha Kiosk · Verwaltung",24);
+        label("Team Vacha Kiosk · Druck 3",24);
         label(owner() ? "Geräteverwaltung aktiv" : "Geräteverwaltung noch nicht eingerichtet",17);
         if (!hasPin()) {
             label("Zuerst einen eigenen Admin-PIN mit 6 bis 8 Ziffern festlegen.",16);
             button("Admin-PIN festlegen", new View.OnClickListener(){public void onClick(View v){setupPin();}});
             return;
         }
+        button("Druck-App prüfen",new View.OnClickListener(){public void onClick(View v){checkTarget();}});
         if (!owner()) {
-            label("Die Sperre ist noch aus. Bitte die Geräteverwaltung wie in der Anleitung per ADB einrichten.",16);
-            button("Status erneut prüfen",new View.OnClickListener(){public void onClick(View v){render();}});
-            return;
+            label("Geräteverwaltung noch nicht eingerichtet. Die Kiosk-Sperre ist aus.",16);
         }
         if (adminSession) {
             button("Kiosk-Sperre einschalten",new View.OnClickListener(){public void onClick(View v){activate();}});
@@ -99,10 +98,25 @@ public class HomeActivity extends Activity {
             button("Admin-PIN eingeben",new View.OnClickListener(){public void onClick(View v){askPin();}});
         }
     }
+    private String targetProblem() {
+        try {
+            android.content.pm.ApplicationInfo info=getPackageManager().getApplicationInfo(TARGET,0);
+            if (!info.enabled) return "Die Druck-App ist für diesen Android-Benutzer deaktiviert.";
+            if (getPackageManager().getLaunchIntentForPackage(TARGET)==null)
+                return "Die Druck-App ist vorhanden, hat aber keinen startbaren Eintrag für diesen Benutzer.";
+            return null;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "Die Druck-App ist für diesen Android-Benutzer nicht installiert oder nicht freigegeben.";
+        } catch (Exception e) { return "Android konnte die Druck-App nicht prüfen: "+e.getClass().getSimpleName(); }
+    }
+    private void checkTarget() {
+        String problem=targetProblem();
+        message(problem==null ? "Team Vacha Tablet Druck ist für diesen Benutzer installiert und startbar." : problem);
+    }
     private void activate() {
-        if (!owner() || getPackageManager().getLaunchIntentForPackage(TARGET)==null) {
-            message("Geräteverwaltung oder Team Vacha Tablet Druck fehlt."); return;
-        }
+        if (!owner()) { message("Die Geräteverwaltung ist noch nicht eingerichtet."); return; }
+        String problem=targetProblem();
+        if (problem!=null) { message(problem); return; }
         try {
             policy.setLockTaskPackages(admin,new String[]{getPackageName(),TARGET});
             prefs.edit().putBoolean("active",true).commit();
@@ -139,7 +153,7 @@ public class HomeActivity extends Activity {
         d.setOnDismissListener(x->{dialog=false;schedule();}); d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String s=a.getText().toString();
-            if(!s.matches("[0-9]{6,8}")||!s.equals(b.getText().toString())){a.setError("6–8 gleiche Ziffern eingeben.");return;}
+            if(!s.matches("[0-9]{6,8}")||!s.equals(b.getText().toString())){a.setError("6–8 Ziffern wählen und identisch wiederholen.");return;}
             try{
                 byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);
                 prefs.edit().putString("salt",hex(salt)).putString("hash",hex(derive(s,salt))).commit();
@@ -150,16 +164,18 @@ public class HomeActivity extends Activity {
     private void askPin(){
         if(System.currentTimeMillis()<prefs.getLong("blockedUntil",0)){message("Bitte eine Minute warten.");return;}
         dialog=true;handler.removeCallbacks(relaunch);
-        final EditText field=pin("Admin-PIN");
+        final EditText field=pin("Admin-PIN (6–8 Ziffern)");
         final AlertDialog d=new AlertDialog.Builder(this).setTitle("Administrator").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Öffnen",null).create();
         d.setOnDismissListener(x->{dialog=false;schedule();});d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String entered=field.getText().toString();
+            if (!entered.matches("[0-9]{6,8}")) { field.setError("Bitte den Admin-PIN mit 6–8 Ziffern eingeben."); return; }
             try{
-                if(MessageDigest.isEqual(derive(field.getText().toString(),unhex(prefs.getString("salt",""))),unhex(prefs.getString("hash","")))){
+                if(MessageDigest.isEqual(derive(entered,unhex(prefs.getString("salt",""))),unhex(prefs.getString("hash","")))){
                     prefs.edit().remove("failures").remove("blockedUntil").commit();
                     adminSession=true;d.dismiss();render();return;
                 }
-            }catch(Exception ignored){}
+            }catch(Exception e){ field.setError("PIN-Prüfung fehlgeschlagen: "+e.getClass().getSimpleName()); return; }
             int fails=prefs.getInt("failures",0)+1;
             if(fails>=5){prefs.edit().putInt("failures",0).putLong("blockedUntil",System.currentTimeMillis()+60000).commit();d.dismiss();message("Bitte eine Minute warten.");}
             else{prefs.edit().putInt("failures",fails).commit();field.setText("");field.setError("PIN falsch");}
@@ -167,7 +183,26 @@ public class HomeActivity extends Activity {
     }
     private byte[] derive(String s,byte[] salt)throws Exception{
         PBEKeySpec spec=new PBEKeySpec(s.toCharArray(),salt,100000,256);
-        try{return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();}finally{spec.clearPassword();}
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();
+        } catch (java.security.GeneralSecurityException unavailable) {
+            // Some older Android providers omit the PBKDF2 factory.
+            javax.crypto.Mac mac=javax.crypto.Mac.getInstance("HmacSHA1");
+            mac.init(new javax.crypto.spec.SecretKeySpec(s.getBytes("UTF-8"),"HmacSHA1"));
+            byte[] out=new byte[32], input=new byte[salt.length+4];
+            System.arraycopy(salt,0,input,0,salt.length);
+            for (int block=1, offset=0; offset<out.length; block++) {
+                input[salt.length+3]=(byte)block;
+                byte[] u=mac.doFinal(input), sum=u.clone();
+                for(int round=1;round<100000;round++) {
+                    u=mac.doFinal(u);
+                    for(int j=0;j<sum.length;j++) sum[j]^=u[j];
+                }
+                int count=Math.min(sum.length,out.length-offset);
+                System.arraycopy(sum,0,out,offset,count); offset+=count;
+            }
+            return out;
+        } finally { spec.clearPassword(); }
     }
     private String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(java.util.Locale.US,"%02x",x&255));return s.toString();}
     private byte[] unhex(String s){if(s.length()%2!=0)throw new IllegalArgumentException();byte[] b=new byte[s.length()/2];for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);return b;}
