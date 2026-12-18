@@ -30,6 +30,8 @@ const tabletBuild = Number(process.env.GITHUB_RUN_NUMBER || 0);
 if (!Number.isSafeInteger(tabletBuild) || tabletBuild < 0) throw Error('Ungültiger Tablet-Stand');
 const updateUi=fs.readFileSync(path.join(__dirname,'tablet-update-ui.js'),'utf8').replace('__TABLET_BUILD__',String(tabletBuild));
 html=html.replace('</head>','<script>'+transpile(updateUi)+'</script></head>');
+const navigation=fs.readFileSync(path.join(__dirname,'tablet-navigation.js'),'utf8');
+html=html.replace('</head>','<script>'+transpile(navigation)+'</script></head>');
 write('index.html',html);
 write('core.js',fs.readFileSync(require.resolve('core-js-bundle/minified.js')));
 write('runtime.js',fs.readFileSync(require.resolve('regenerator-runtime/runtime.js')));
