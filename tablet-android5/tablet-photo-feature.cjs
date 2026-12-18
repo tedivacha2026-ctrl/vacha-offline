@@ -13,6 +13,7 @@ module.exports=function(html){
     "photoGalleryDraft.push({name:f.name||('Foto '+(photoGalleryDraft.length+1)),role,data,autoRolePending:true})");
   replace("return new File([bytes],'TeamVacha_'+(index+1)+'.jpg',{type:'image/jpeg'});",
     "var blob=new Blob([bytes],{type:'image/jpeg'});try{blob.name='TeamVacha_'+(index+1)+'.jpg';}catch(e){}return blob;");
+  replace('function drawGallery(){',"function drawGallery(){window.vachaDrawGallery=drawGallery;");
   replace('sel.onchange=()=>{p.role=sel.value;','sel.onchange=()=>{p.role=sel.value;p.roleManual=true;p.autoRolePending=false;');
   replace('drawGallery();const seen=[];','drawGallery();if(window.vachaQueuePhotoRoles)window.vachaQueuePhotoRoles();const seen=[];');
   replace('drawGallery();updateCameraSeriesCount();','drawGallery();if(window.vachaQueuePhotoRoles)window.vachaQueuePhotoRoles();updateCameraSeriesCount();');
