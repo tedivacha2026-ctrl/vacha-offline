@@ -24,9 +24,9 @@ module.exports = function optimizeTablet(html) {
     .replace('});if(!data)','}).catch(e=>console.warn("Foto-Cache konnte nicht gespeichert werden",e));if(!data)')
     .replace('catch(e){articlePhotoFailures.add(a.id);return null}','catch(e){return null}');
   html=html.slice(0,photoStart)+photoCode+html.slice(photoEnd);
-  // Fetch missing pictures only when explicitly opened.
+  // Load previews only for visible rows.
   replaceOnce("if(cached?.data){im.src=cached.data;thumb.append(im)}\n  else{thumb.textContent='📦';if(a.photoKey)loadArticleThumb(a,im).then(()=>{if(S.photos[a.id]?.data){thumb.textContent='';thumb.append(im);im.src=S.photos[a.id].data}})}",
-    "if(cached?.data||a.photoKey){tabletBindPhoto(thumb,a)}else{thumb.textContent='📦'}");
+    "if(cached?.data||cached?.gallery?.length||a.photoKey){tabletBindPhoto(thumb,a)}else{thumb.textContent='📦'}");
   const start="else{thumb.textContent='📦';if(a.photoKey)loadArticleThumb(a,im).then(data=>";
   const pos=html.indexOf(start), end=html.indexOf("const info=el('div',null,'resultinfo');",pos);
   if(pos<0||end<0||end-pos>1500)throw Error('MHD-Fotostelle fehlt');
@@ -35,26 +35,7 @@ module.exports = function optimizeTablet(html) {
   const marker="if(!Array.isArray(snap.articles)||!Array.isArray(snap.rows))throw Error('Ungültige Serverdaten');";
   replaceOnce(marker,marker+
     "if(!S.queue.length&&!S.config.aiStockEnabled&&!Object.keys(S.idCorrections||{}).length&&!(S.articleMergeHistory||[]).length&&JSON.stringify(S.articles)===JSON.stringify(snap.articles)&&JSON.stringify(S.rows)===JSON.stringify(snap.rows)&&JSON.stringify(S.fristen)===JSON.stringify(snap.fristen)){S.at=new Date().toISOString();S.serverAt=snap.at||null;void syncSharedLearning().catch(e=>console.warn('Lernspeicher-Abgleich fehlgeschlagen',e));msg('Synchronisiert – Bestand ist aktuell.');return;}");
-  const helper = function tabletBindPhoto(thumb,a) {
-    const cached=S.photos[a.id]&&S.photos[a.id].data;
-    thumb.classList.add('photo-thumb');thumb.tabIndex=0;
-    thumb.setAttribute('role','button');thumb.setAttribute('aria-label','Produktfoto von '+a.name+' öffnen');
-    if(cached){const image=el('img');image.alt='Produktfoto '+a.name;image.src=cached;thumb.append(image);}
-    else thumb.textContent='📦';
-    let loading=false;
-    const open=async()=>{
-      if(loading)return;
-      const local=S.photos[a.id]&&S.photos[a.id].data;
-      if(local){showPhotoPreview(local,a.name);return;}
-      if(!navigator.onLine){msg('Foto ist noch nicht lokal gespeichert. Bitte WLAN verbinden.',true);return;}
-      loading=true;thumb.textContent='…';
-      try{const data=await loadArticleThumb(a,el('img'));if(data)showPhotoPreview(data,a.name);
-        else msg('Foto konnte nicht geladen werden. Bitte Verbindung prüfen.',true);}
-      finally{loading=false;if(thumb.isConnected&&!S.photos[a.id]?.data)thumb.textContent='📦';}
-    };
-    thumb.onclick=act(open);
-    thumb.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();void open();}};
-  };
-  html=html.replace('</head>','<script>'+helper.toString()+'</script></head>');
+  const helper=require('fs').readFileSync(require('path').join(__dirname,'tablet-photo-preview.js'),'utf8');
+  html=html.replace('</head>','<script>'+helper+'</script></head>');
   return html;
 };
