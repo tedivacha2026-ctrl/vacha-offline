@@ -1,0 +1,77 @@
+package de.teamvacha.tablet;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.content.Intent;
+import android.content.ClipData;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.webkit.*;
+import java.io.*;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    private WebView web;
+    private ValueCallback<Uri[]> files;
+    private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
+    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.photo/camera.jpg");
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !url.startsWith(ORIGIN); }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                if (!url.startsWith(ORIGIN)) return null;
+                String path = Uri.parse(url).getPath();
+                if (path == null || path.contains("..")) return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+                path = path.equals("/") ? "index.html" : path.substring(1);
+                String lower = path.toLowerCase(Locale.US);
+                String mime = lower.endsWith(".js") ? "application/javascript" : lower.endsWith(".css") ? "text/css" : lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") ? "image/jpeg" : "text/html";
+                try { return new WebResourceResponse(mime, "UTF-8", getAssets().open(path)); }
+                catch (IOException e) { return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0])); }
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (files != null) files.onReceiveValue(null);
+                files = callback;
+                Intent gallery = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                gallery.addCategory(Intent.CATEGORY_OPENABLE);
+                gallery.setType("image/*");
+                gallery.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                camera.putExtra(MediaStore.EXTRA_OUTPUT, PHOTO);
+                camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                camera.setClipData(ClipData.newRawUri("Foto", PHOTO));
+                Intent chooser = Intent.createChooser(gallery, "Fotos auswählen");
+                if (camera.resolveActivity(getPackageManager()) != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                try { startActivityForResult(chooser, 41); }
+                catch (Exception e) { files.onReceiveValue(null); files = null; }
+                return true;
+            }
+        });
+        setContentView(web);
+        web.loadUrl(ORIGIN + "index.html");
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != 41 || files == null) return;
+        Uri[] resultUris = null;
+        if (result == RESULT_OK) {
+            if (data != null && data.getClipData() != null) {
+                ClipData clip = data.getClipData(); resultUris = new Uri[clip.getItemCount()];
+                for (int i = 0; i < resultUris.length; i++) resultUris[i] = clip.getItemAt(i).getUri();
+            } else if (data != null && data.getData() != null) resultUris = new Uri[]{data.getData()};
+            else resultUris = new Uri[]{PHOTO};
+        }
+        files.onReceiveValue(resultUris); files = null;
+    }
+    @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+}
