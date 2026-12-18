@@ -12,12 +12,15 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private ScriptTransport transport;
     private ValueCallback<Uri[]> files;
     private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
-    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.photo/camera.jpg");
+    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v2.photo/camera.jpg");
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
+        transport = new ScriptTransport(web);
+        web.addJavascriptInterface(transport, "TabletScriptTransport");
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -74,4 +77,8 @@ public class MainActivity extends Activity {
         files.onReceiveValue(resultUris); files = null;
     }
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    @Override protected void onDestroy() {
+        if (transport != null) transport.close();
+        super.onDestroy();
+    }
 }
