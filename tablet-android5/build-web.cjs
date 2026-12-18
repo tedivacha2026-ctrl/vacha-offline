@@ -26,6 +26,10 @@ html=html.replace(/<script>([\s\S]*?)<\/script>/gi,(_,source)=>'<script>'+transp
 html=html.replace(/<head([^>]*)>/i,'<head$1><script src="core.js"></script><script src="runtime.js"></script><script src="fetch.js"></script><script src="compat.js"></script>');
 html=html.replace('</head>','<style>body{min-width:0}.row,.two,.tabs,.stats{display:block!important}.row>* ,.two>*{margin-bottom:6px}.row button,.tabs button{width:100%}.row input[type=checkbox]{width:auto}.crop-modal{display:-webkit-flex;display:flex}.legacy-note{background:#fff3cd;color:#513c00;padding:10px;font:14px Arial}</style></head>');
 html=html.replace(/(<body[^>]*>)/i,'$1<div class="legacy-note">Tablet-Fassung · Offline-Speicherung und Gemini über die vorhandene Verbindung. Lokale KI und Bluetooth-Direktdruck können eingeschränkt sein.</div>');
+const tabletBuild = Number(process.env.GITHUB_RUN_NUMBER || 0);
+if (!Number.isSafeInteger(tabletBuild) || tabletBuild < 0) throw Error('Ungültiger Tablet-Stand');
+html=html.replace('<div class="legacy-note">Tablet-Fassung',
+  '<div class="legacy-note"><strong>Tablet-Stand '+tabletBuild+' · Update-Test</strong><br>Tablet-Fassung');
 write('index.html',html);
 write('core.js',fs.readFileSync(require.resolve('core-js-bundle/minified.js')));
 write('runtime.js',fs.readFileSync(require.resolve('regenerator-runtime/runtime.js')));
