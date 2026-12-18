@@ -19,7 +19,7 @@ import javax.net.ssl.*;
 /** Downloads only web assets published by the project's update workflow. */
 public final class WebUpdates {
     private static final String BASE = "https://raw.githubusercontent.com/tedivacha2026-ctrl/vacha-offline/tablet-web-updates/";
-    private static final int NATIVE = 5;
+    private static final int NATIVE = 6;
     private static final long INTERVAL = 6 * 60 * 60 * 1000L;
     private static final Set<String> FILES = new HashSet<String>(Arrays.asList(
         "index.html","core.js","runtime.js","fetch.js","compat.js","mhd-reminders.js",
@@ -135,9 +135,21 @@ public final class WebUpdates {
         } finally { remove(temp); }
     }
     private static byte[] get(String path, int limit) throws Exception {
-        HttpsURLConnection c = (HttpsURLConnection) new URL(BASE + path).openConnection();
-        SSLContext tls = SSLContext.getInstance("TLSv1.2"); tls.init(null,null,null);
-        c.setSSLSocketFactory(tls.getSocketFactory());
+        try { return getUrl(BASE + path, limit, false); }
+        catch (Exception first) {
+            String name = path.startsWith("manifest.json?") ? "manifest.json" :
+                path.startsWith("web.zip?") ? "web.zip" : null;
+            if (name == null) throw first;
+            return getUrl("https://api.github.com/repos/tedivacha2026-ctrl/vacha-offline/contents/"
+                + name + "?ref=tablet-web-updates", limit, true);
+        }
+    }
+    private static byte[] getUrl(String url, int limit, boolean api) throws Exception {
+        HttpsURLConnection c = (HttpsURLConnection) new URL(url).openConnection();
+        c.setSSLSocketFactory(GitHubTls.sockets());
+        c.setRequestProperty("User-Agent", "Team-Vacha-Tablet/1.5");
+        c.setRequestProperty("Cache-Control", "no-cache");
+        if (api) c.setRequestProperty("Accept", "application/vnd.github.raw+json");
         c.setInstanceFollowRedirects(false); c.setUseCaches(false);
         c.setConnectTimeout(15000); c.setReadTimeout(30000);
         try {
