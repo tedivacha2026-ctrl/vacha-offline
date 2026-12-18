@@ -3,10 +3,10 @@ android {
     namespace 'de.teamvacha.tablet'
     compileSdk 35
     defaultConfig {
-        applicationId 'de.teamvacha.tablet.legacy'
+        applicationId 'de.teamvacha.tablet.legacy.v2'
         minSdk 21
         targetSdk 28
-        versionCode 1
-        versionName '1.0-tablet'
+        versionCode 2
+        versionName '1.1-tablet'
     }
 }
