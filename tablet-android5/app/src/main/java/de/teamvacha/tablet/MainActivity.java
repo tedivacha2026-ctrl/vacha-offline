@@ -14,15 +14,18 @@ public class MainActivity extends Activity {
     private WebView web;
     private ScriptTransport transport;
     private WebUpdates updates;
+    private NativeLabelPrinter printer;
     private ValueCallback<Uri[]> files;
     private static final String ORIGIN = "https://tablet.teamvacha.invalid/";
-    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.legacy.v6.photo/camera.jpg");
+    private static final Uri PHOTO = Uri.parse("content://de.teamvacha.tablet.print.v1.photo/camera.jpg");
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         updates = new WebUpdates(this);
         web = new WebView(this);
         transport = new ScriptTransport(web);
         web.addJavascriptInterface(transport, "TabletScriptTransport");
+        printer = new NativeLabelPrinter(this);
+        web.addJavascriptInterface(printer, "TeamVachaNativePrinter");
         web.addJavascriptInterface(updates, "TabletUpdates");
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -32,6 +35,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) { if (url != null && url.startsWith(ORIGIN)) evaluatePrinterJavascript("(function(){var u=document.getElementById('url');if(u&&u.type==='hidden'){u.type='url';u.placeholder='https://script.google.com/macros/s/…/exec';var l=document.createElement('label');l.textContent='Web-App-Adresse (endet auf /exec)';u.parentNode.insertBefore(l,u);}var b=document.getElementById('printBluetoothLabel');if(b&&!document.getElementById('tabletPrinterCheck')){var c=document.createElement('button');c.id='tabletPrinterCheck';c.type='button';c.className='secondary';c.textContent='Bluetooth-Verbindung prüfen';c.onclick=function(){window.TeamVachaNativePrinter.checkPrinter();};b.parentNode.appendChild(c);}window.onTeamVachaPrinterCheck=function(ok,msg){var s=document.getElementById('labelStatus');if(s)s.textContent=msg;};})();"); }
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !url.startsWith(ORIGIN); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (!url.startsWith(ORIGIN)) return null;
@@ -88,7 +92,9 @@ public class MainActivity extends Activity {
         files.onReceiveValue(resultUris); files = null;
     }
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    public void evaluatePrinterJavascript(String js) { if (web != null) web.evaluateJavascript(js, null); }
     @Override protected void onDestroy() {
+        if (printer != null) printer.close();
         if (transport != null) transport.close();
         if (updates != null) updates.close();
         super.onDestroy();
