@@ -16,14 +16,14 @@ const server=http.createServer((req,res)=>{
     for(const viewport of [{width:800,height:1280},{width:1280,height:800}]){
       const page=await browser.newPage({viewport,hasTouch:true});
       await page.goto('http://127.0.0.1:'+server.address().port);
-      await page.waitForFunction(()=>typeof tabletCropControls==='function'&&typeof photoGalleryDraft!=='undefined'&&!!db);
+      await page.waitForFunction(()=>typeof window.vachaOpenCrop==='function'&&typeof photoGalleryDraft!=='undefined'&&!!db);
       await page.evaluate(()=>{
         const c=document.createElement('canvas');c.width=400;c.height=300;
         c.getContext('2d').fillRect(0,0,400,300);
         photoGalleryDraft=[{data:c.toDataURL('image/jpeg'),role:'front',name:'test'}];
-        openCrop(0);
+        window.vachaOpenCrop(0);
       });
-      await page.waitForFunction(()=>cropRect&&cropRect.w>0);
+      await page.waitForFunction(()=>parseFloat(document.getElementById('cropBox').style.width)>0);
       const rect=await page.locator('#cropImage').boundingBox();
       assert(rect&&rect.width>0&&rect.height>0);
       const session=await page.context().newCDPSession(page);
@@ -38,12 +38,13 @@ const server=http.createServer((req,res)=>{
         const im=new Image();im.src=photoGalleryDraft[0].data;await tabletImageReady(im);return [im.naturalWidth,im.naturalHeight];
       });
       assert(dimensions[0]<400&&dimensions[1]<300);
-      await page.evaluate(()=>{photoGalleryDraft=[];tabletStartSeries()});
+      await page.evaluate(()=>{photoGalleryDraft=[];const b=document.getElementById('cameraSeriesOpen');b.disabled=false;b.click();});
+      await page.locator('#tabletSeriesTake').waitFor();
       const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=100;c.height=150;return c.toDataURL('image/jpeg').split(',')[1]});
       for(let i=0;i<2;i++){
         const pending=page.waitForEvent('filechooser');await page.locator('#tabletSeriesTake').click();
         const chooser=await pending;await chooser.setFiles({name:'photo.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64')});
-        await page.waitForFunction(n=>photoGalleryDraft.length===n&&!tabletSeriesBusy,i+1);
+        await page.waitForFunction(n=>photoGalleryDraft.length===n&&!document.getElementById('tabletSeriesDone').disabled,i+1);
       }
       await page.locator('#tabletSeriesDone').click();
       assert.equal(await page.evaluate(()=>photoGalleryDraft.length),2);
